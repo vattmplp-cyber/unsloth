@@ -75,9 +75,9 @@ export { normalizeSpeculativeType } from "../stores/chat-runtime-store";
 export function clampLocalReasoningEffort(
   value: ReasoningEffort,
 ): LocalReasoningEffort {
-  if (value === "low" || value === "medium" || value === "high") {
-    return value;
-  }
+  if (value === "low") return "low";
+  if (value === "medium") return "medium";
+  if (value === "high") return "high";
   return "low";
 }
 

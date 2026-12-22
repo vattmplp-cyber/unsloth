@@ -621,7 +621,7 @@ export function ChatProvidersSettings({
     (!editingProviderId || editingBackendProviderType === "custom");
   const showCustomReasoning =
     isCustomReasoningConnection && apiType === "chat_completions";
-  const selectedReasoningEffortLevels =
+  const selectedReasoningEffortLevels: readonly string[] =
     reasoningConfig?.reasoning_effort_levels ??
     DEFAULT_CUSTOM_REASONING_EFFORT_LEVELS;
 

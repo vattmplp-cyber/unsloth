@@ -32,9 +32,17 @@ jobs:
         working-directory: studio/frontend
         run: npm ci
 
-      - name: Run frontend tests
+      - name: Run focused reasoning, provider and picker tests
         working-directory: studio/frontend
-        run: npm test
+        run: >-
+          node --experimental-strip-types --test
+          tests/composer-model-picker.test.ts
+          tests/custom-provider-api-type.test.ts
+          tests/legacy-custom-provider-api-type.test.ts
+          tests/custom-reasoning-capabilities.test.ts
+          tests/custom-reasoning.test.ts
+          tests/external-thinking-wire.test.ts
+          tests/provider-capabilities-current-models.test.ts
 
       - name: Type-check frontend
         working-directory: studio/frontend

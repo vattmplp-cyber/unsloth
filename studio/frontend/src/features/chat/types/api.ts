@@ -712,15 +712,8 @@ export interface OpenAIChatCompletionsRequest {
   video_base64?: string;
   use_adapter?: boolean | string | null;
   enable_thinking?: boolean | null;
-  reasoning_effort?:
-    | "none"
-    | "minimal"
-    | "low"
-    | "medium"
-    | "high"
-    | "max"
-    | "xhigh"
-    | null;
+  /** OpenAI-compatible Custom endpoints may define provider-specific effort values. */
+  reasoning_effort?: string | null;
   preserve_thinking?: boolean | null;
   /** Local models only: the external-provider proxy forwards an explicit field list. */
   continue_final_message?: boolean;

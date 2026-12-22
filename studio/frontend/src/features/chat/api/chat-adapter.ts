@@ -7196,21 +7196,20 @@ export function createOpenAIStreamAdapter(
             };
       const externalReasoningEnabled =
         !externalReasoningCaps.supportsReasoningOff ? true : reasoningEnabled;
-      type RequestReasoningEffort = Extract<
-        NonNullable<OpenAIChatCompletionsRequest["reasoning_effort"]>,
-        "none" | "minimal" | "low" | "medium" | "high" | "max" | "xhigh"
+      type RequestReasoningEffort = NonNullable<
+        OpenAIChatCompletionsRequest["reasoning_effort"]
       >;
       type ReasoningRequestFields = Pick<
         OpenAIChatCompletionsRequest,
         "enable_thinking" | "reasoning_effort" | "thinking"
       >;
-      const fallbackExternalEffort = (externalReasoningCaps
-        .reasoningEffortLevels[0] ?? "low") as RequestReasoningEffort;
+      const fallbackExternalEffort: RequestReasoningEffort =
+        externalReasoningCaps.reasoningEffortLevels[0] ?? "low";
       const selectedExternalEffort: RequestReasoningEffort =
         clampReasoningEffortToLevels(
           reasoningEffort,
           externalReasoningCaps.reasoningEffortLevels,
-        ) as RequestReasoningEffort;
+        );
       // Clamp stale values to supported levels (gpt-oss low|medium|high, GLM high|max).
       const localReasoningEffort = clampReasoningEffortToLevels(
         reasoningEffort,
