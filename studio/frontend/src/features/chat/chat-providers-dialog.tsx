@@ -110,6 +110,7 @@ import {
   type CustomReasoningConfig,
   DEFAULT_CUSTOM_REASONING_EFFORT_LEVELS,
   STANDARD_CUSTOM_REASONING_EFFORT_LEVELS,
+  buildCustomReasoningConfigForSave,
   normalizeCustomReasoningConfig,
 } from "./custom-reasoning";
 import { normalizeProviderBaseUrl } from "./provider-base-url";
@@ -1641,7 +1642,12 @@ export function ChatProvidersSettings({
           ? { compactionMode: compactionModeDraft }
           : {}),
         reasoningConfig: isCustomReasoningConnection
-          ? (showCustomReasoning ? reasoningConfig : null)
+          ? (showCustomReasoning
+              ? buildCustomReasoningConfigForSave(
+                  reasoningConfig?.enabled === true,
+                  reasoningConfig,
+                )
+              : null)
           : undefined,
         extraHeaders,
         ...(showShareToggle && sharedDraft ? { shared: true } : {}),
@@ -1650,6 +1656,14 @@ export function ChatProvidersSettings({
         apiKey: apiKey.trim(),
 
       });
+      const savedReasoningConfig = normalizeCustomReasoningConfig(
+        created.reasoning_config,
+      );
+      if (showCustomReasoning && !savedReasoningConfig) {
+        throw new Error(
+          "The server did not return the saved reasoning settings. The connection was not added to the list.",
+        );
+      }
       const createdAt = Number.isFinite(Date.parse(created.created_at))
         ? Date.parse(created.created_at)
         : Date.now();
@@ -1681,7 +1695,7 @@ export function ChatProvidersSettings({
         compactionMode: normalizeCompactionMode(created.compaction_mode),
         extraHeaders: created.extra_headers ?? extraHeaders,
         reasoningConfig: created.provider_type === "custom"
-          ? normalizeCustomReasoningConfig(created.reasoning_config)
+          ? savedReasoningConfig
           : undefined,
         requestUsage: created.provider_type === "custom"
           ? created.request_usage === true
@@ -1864,7 +1878,12 @@ export function ChatProvidersSettings({
           ? (compactionModeDraft === "summary" ? null : compactionModeDraft)
           : undefined,
         reasoningConfig: isCustomReasoningConnection
-          ? (showCustomReasoning ? reasoningConfig : null)
+          ? (showCustomReasoning
+              ? buildCustomReasoningConfigForSave(
+                  reasoningConfig?.enabled === true,
+                  reasoningConfig,
+                )
+              : null)
           : undefined,
         extraHeaders,
         ...(showShareToggle && sharedDraft !== (existing.shared === true)
@@ -1888,6 +1907,14 @@ export function ChatProvidersSettings({
         credentialEdit.action === "clear"
       ) {
         removeExternalProviderApiKey(editingProviderId);
+      }
+      const savedReasoningConfig = normalizeCustomReasoningConfig(
+        updated.reasoning_config,
+      );
+      if (showCustomReasoning && !savedReasoningConfig) {
+        throw new Error(
+          "The server did not return the saved reasoning settings. Your connection changes were not applied locally.",
+        );
       }
       const updatedAt = Number.isFinite(Date.parse(updated.updated_at))
         ? Date.parse(updated.updated_at)
@@ -1915,7 +1942,7 @@ export function ChatProvidersSettings({
         compactionMode: normalizeCompactionMode(updated.compaction_mode),
         extraHeaders: updated.extra_headers ?? extraHeaders,
         reasoningConfig: updated.provider_type === "custom"
-          ? normalizeCustomReasoningConfig(updated.reasoning_config)
+          ? savedReasoningConfig
           : undefined,
         requestUsage: updated.provider_type === "custom"
           ? updated.request_usage === true
@@ -2768,6 +2795,7 @@ export function ChatProvidersSettings({
                 </label>
               </div>
               {reasoningConfig?.enabled ? (
+                <>
                 <div className="grid grid-cols-[minmax(140px,1fr)_minmax(0,calc(320px*var(--ui-space-scale,1)))] items-start gap-4 py-3 @max-[520px]:grid-cols-1">
                   <div className="flex min-w-0 flex-col gap-0.5">
                     <Label htmlFor="provider-reasoning-style" className="text-sm font-medium">
@@ -2809,9 +2837,7 @@ export function ChatProvidersSettings({
                     </p>
                   </div>
                 </div>
-              ) : null}
-              {reasoningConfig?.enabled &&
-              reasoningConfig.style === "reasoning_effort" ? (
+                {reasoningConfig.style === "reasoning_effort" ? (
                 <div className="grid grid-cols-[minmax(140px,1fr)_minmax(0,calc(320px*var(--ui-space-scale,1)))] items-start gap-4 py-3 @max-[520px]:grid-cols-1">
                   <div className="flex min-w-0 flex-col gap-0.5">
                     <Label>Reasoning effort levels</Label>
@@ -2889,8 +2915,9 @@ export function ChatProvidersSettings({
                     </p>
                   </div>
                 </div>
-              ) : null}
-            </>
+                ) : null}
+              </>
+            ) : null}
           ) : null}
           {showCustomReasoning ? (
             <div className="flex items-start justify-between gap-4 py-3">

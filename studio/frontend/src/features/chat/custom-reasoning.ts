@@ -93,6 +93,26 @@ export function normalizeCustomReasoningConfig(
   };
 }
 
+/** Build an explicit, normalized config for a Custom connection save. */
+export function buildCustomReasoningConfigForSave(
+  enabled: boolean,
+  value: unknown,
+): CustomReasoningConfig {
+  const current = normalizeCustomReasoningConfig(value);
+  const style = current?.style ?? "reasoning_effort";
+  return {
+    enabled,
+    style,
+    ...(style === "reasoning_effort"
+      ? {
+          reasoning_effort_levels:
+            current?.reasoning_effort_levels ??
+            [...DEFAULT_CUSTOM_REASONING_EFFORT_LEVELS],
+        }
+      : {}),
+  };
+}
+
 /** Studio's generic controls; the backend alone translates them to the selected wire style. */
 export function customReasoningRequestFields(
   value: unknown,

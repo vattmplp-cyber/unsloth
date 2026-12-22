@@ -366,3 +366,34 @@ test("a confirmed server list clears the saved pick only when its connection is 
     globalThis.fetch = original;
   }
 });
+
+
+test("Custom reasoning config for Save always serializes explicit enabled state and default effort levels", () => {
+  assert.deepEqual(
+    reasoning.buildCustomReasoningConfigForSave(true, null),
+    {
+      enabled: true,
+      style: "reasoning_effort",
+      reasoning_effort_levels: ["none", "low", "medium", "high"],
+    },
+  );
+  assert.deepEqual(
+    reasoning.buildCustomReasoningConfigForSave(false, {
+      enabled: false,
+      style: "reasoning",
+    }),
+    { enabled: false, style: "reasoning" },
+  );
+  assert.deepEqual(
+    reasoning.buildCustomReasoningConfigForSave(true, {
+      enabled: true,
+      style: "reasoning_effort",
+      reasoning_effort_levels: ["minimal", "xhigh", "vendor-fast"],
+    }),
+    {
+      enabled: true,
+      style: "reasoning_effort",
+      reasoning_effort_levels: ["minimal", "xhigh", "vendor-fast"],
+    },
+  );
+});
