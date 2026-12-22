@@ -17,6 +17,7 @@ from pydantic import (
     StrictStr,
     ValidationError,
     field_validator,
+    model_serializer,
 )
 
 from utils.first_token_timeout import MAX_MINUTES as FIRST_TOKEN_MAX_MINUTES
@@ -75,13 +76,20 @@ class ProviderReasoningConfig(BaseModel):
             )
         return levels or list(DEFAULT_CUSTOM_REASONING_EFFORT_LEVELS)
 
+    @model_serializer(mode = "wrap")
+    def omit_absent_reasoning_effort_levels(self, handler):
+        data = handler(self)
+        if self.reasoning_effort_levels is None:
+            data.pop("reasoning_effort_levels", None)
+        return data
+
 
 def normalize_provider_reasoning_config(value) -> Optional[dict]:
     """Treat absent or corrupt persisted/internal configuration as unconfigured."""
     if isinstance(value, ProviderReasoningConfig):
         value = value.model_dump()
     try:
-        normalized = ProviderReasoningConfig.model_validate(value).model_dump()
+        normalized = ProviderReasoningConfig.model_validate(value).model_dump(exclude_none=True)
         if normalized["style"] == "reasoning_effort":
             normalized["reasoning_effort_levels"] = (
                 normalized.get("reasoning_effort_levels")

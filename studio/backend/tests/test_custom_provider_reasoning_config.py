@@ -23,7 +23,7 @@ from pydantic import ValidationError
 
 from auth import storage as auth_storage
 from core.inference import external_provider as ep, key_exchange
-from models.inference import ChatCompletionRequest
+from models.inference import ChatCompletionRequest, ReasoningControlsRequest
 from models.providers import ProviderCreate, ProviderUpdate
 from routes import inference, providers
 from storage import credential_secrets, providers_db
@@ -178,6 +178,37 @@ def test_strict_schema(schema):
     for bad in BAD:
         with pytest.raises(ValidationError):
             schema(**payload, **{field: bad})
+
+
+@pytest.mark.parametrize("schema", [ReasoningControlsRequest, ChatCompletionRequest])
+@pytest.mark.parametrize(
+    "value,expected",
+    [
+        ("none", "none"),
+        ("minimal", "minimal"),
+        ("low", "low"),
+        ("medium", "medium"),
+        ("high", "high"),
+        ("max", "max"),
+        ("xhigh", "xhigh"),
+        (" vendor-fast ", "vendor-fast"),
+    ],
+)
+def test_reasoning_effort_request_schema_accepts_standard_and_custom_values(schema, value, expected):
+    payload = {"reasoning_effort": value}
+    if schema is ChatCompletionRequest:
+        payload = {**CHAT, **payload}
+    assert schema(**payload).reasoning_effort == expected
+
+
+@pytest.mark.parametrize("schema", [ReasoningControlsRequest, ChatCompletionRequest])
+@pytest.mark.parametrize("value", ["", "   "])
+def test_reasoning_effort_request_schema_rejects_empty_values(schema, value):
+    payload = {"reasoning_effort": value}
+    if schema is ChatCompletionRequest:
+        payload = {**CHAT, **payload}
+    with pytest.raises(ValidationError, match="reasoning_effort"):
+        schema(**payload)
 
 
 @pytest.mark.parametrize("style", STYLES)

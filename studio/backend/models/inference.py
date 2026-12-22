@@ -3163,6 +3163,15 @@ def resolve_thinking_onto_enable_thinking(request):
     return request
 
 
+def _normalize_reasoning_effort(value: Optional[str]) -> Optional[str]:
+    if value is None:
+        return None
+    effort = value.strip()
+    if not effort:
+        raise ValueError("reasoning_effort must be a non-empty string.")
+    return effort
+
+
 class ReasoningControlsRequest(BaseModel):
     """The reasoning controls a request may carry, resolved the way a completion does.
 
@@ -3175,11 +3184,9 @@ class ReasoningControlsRequest(BaseModel):
         None,
         description = "[x-unsloth] Enable/disable thinking/reasoning mode for supported models",
     )
-    reasoning_effort: Optional[
-        Literal["none", "minimal", "low", "medium", "high", "max", "xhigh"]
-    ] = Field(
+    reasoning_effort: Optional[str] = Field(
         None,
-        description = "[x-unsloth] Reasoning effort level ('none'|'minimal'|'low'|'medium'|'high'|'max'|'xhigh'). OpenAI `/v1/responses` accepts model-dependent subsets; Anthropic adaptive thinking uses `max` as the top tier on Claude 4.6 Opus/Sonnet (inbound `xhigh` is mapped to `max`) and `xhigh` on Claude 4.7 Opus; local Harmony/gpt-oss templates support low|medium|high.",
+        description = "[x-unsloth] Reasoning effort level. Standard values include none|minimal|low|medium|high|max|xhigh; Custom OpenAI-compatible endpoints may define any non-empty string.",
     )
     preserve_thinking: Optional[bool] = Field(
         None,
@@ -3190,6 +3197,11 @@ class ReasoningControlsRequest(BaseModel):
         description = "[Anthropic-compatible] Thinking configuration. "
         "Use {type: 'disabled'} to disable thinking, {type: 'enabled'} to enable.",
     )
+
+    @field_validator("reasoning_effort")
+    @classmethod
+    def _normalize_reasoning_effort(cls, value: Optional[str]) -> Optional[str]:
+        return _normalize_reasoning_effort(value)
 
     @model_validator(mode = "after")
     def _map_thinking_to_enable_thinking(self):
@@ -3456,11 +3468,9 @@ class ChatCompletionRequest(BaseModel):
             "where it stopped. Requires the last message to have role 'assistant'."
         ),
     )
-    reasoning_effort: Optional[
-        Literal["none", "minimal", "low", "medium", "high", "max", "xhigh"]
-    ] = Field(
+    reasoning_effort: Optional[str] = Field(
         None,
-        description = "[x-unsloth] Reasoning effort level ('none'|'minimal'|'low'|'medium'|'high'|'max'|'xhigh'). OpenAI `/v1/responses` accepts model-dependent subsets; Anthropic adaptive thinking uses `max` as the top tier on Claude 4.6 Opus/Sonnet (inbound `xhigh` is mapped to `max`) and `xhigh` on Claude 4.7 Opus; local Harmony/gpt-oss templates support low|medium|high.",
+        description = "[x-unsloth] Reasoning effort level. Standard values include none|minimal|low|medium|high|max|xhigh; Custom OpenAI-compatible endpoints may define any non-empty string.",
     )
     preserve_thinking: Optional[bool] = Field(
         None,
@@ -3877,6 +3887,11 @@ class ChatCompletionRequest(BaseModel):
             "or fast generation for supported Anthropic models."
         ),
     )
+
+    @field_validator("reasoning_effort")
+    @classmethod
+    def _normalize_reasoning_effort(cls, value: Optional[str]) -> Optional[str]:
+        return _normalize_reasoning_effort(value)
 
     @model_validator(mode = "before")
     @classmethod

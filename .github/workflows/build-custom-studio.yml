@@ -80,6 +80,7 @@ jobs:
           Contents:
             studio/frontend/dist/
             studio/backend/models/providers.py
+            studio/backend/models/inference.py
             studio/backend/core/inference/external_provider.py
 
           Apply on Windows:
@@ -102,10 +103,12 @@ jobs:
 
              Copy-Item (Join-Path $StudioRoot "studio\frontend\dist") (Join-Path $BackupRoot "studio\frontend\dist") -Recurse
              Copy-Item (Join-Path $StudioRoot "studio\backend\models\providers.py") (Join-Path $BackupRoot "studio\backend\models\providers.py")
+             Copy-Item (Join-Path $StudioRoot "studio\backend\models\inference.py") (Join-Path $BackupRoot "studio\backend\models\inference.py")
              Copy-Item (Join-Path $StudioRoot "studio\backend\core\inference\external_provider.py") (Join-Path $BackupRoot "studio\backend\core\inference\external_provider.py")
 
              robocopy (Join-Path $ArtifactRoot "studio\frontend\dist") (Join-Path $StudioRoot "studio\frontend\dist") /MIR
              Copy-Item (Join-Path $ArtifactRoot "studio\backend\models\providers.py") (Join-Path $StudioRoot "studio\backend\models\providers.py") -Force
+             Copy-Item (Join-Path $ArtifactRoot "studio\backend\models\inference.py") (Join-Path $StudioRoot "studio\backend\models\inference.py") -Force
              Copy-Item (Join-Path $ArtifactRoot "studio\backend\core\inference\external_provider.py") (Join-Path $StudioRoot "studio\backend\core\inference\external_provider.py") -Force
 
           6. Restart Unsloth Studio. Keep the backup until the updated UI and
@@ -126,6 +129,7 @@ jobs:
           path: |
             studio/frontend/dist/
             studio/backend/models/providers.py
+            studio/backend/models/inference.py
             studio/backend/core/inference/external_provider.py
             README-APPLY.txt
           if-no-files-found: error
