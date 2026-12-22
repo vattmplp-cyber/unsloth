@@ -1,153 +1,147 @@
 @echo off
-setlocal EnableExtensions
-chcp 65001 >nul
-title Apply Unsloth Custom Reasoning Patch
+setlocal EnableExtensions DisableDelayedExpansion
+title Unsloth Custom Reasoning Patch
 
 set "PATCH_DIR=%~dp0"
 set "TARGET_DIR=%USERPROFILE%\.unsloth\studio\unsloth_studio\Lib\site-packages\studio"
+set "BACKUP_DIR=%TEMP%\Unsloth_Reasoning_Backup_%RANDOM%_%RANDOM%"
 
 echo ========================================================
-echo       Unsloth Studio - Custom Reasoning Patch
+echo Unsloth Studio Custom Reasoning Patch
 echo ========================================================
 echo.
-echo Перевірка файлів патча...
+echo Checking patch files...
 
-if not exist "%PATCH_DIR%studio\frontend\dist\" (
-    echo [ПОМИЛКА] Не знайдено studio\frontend\dist у папці патча.
-    echo Розпакуй увесь ZIP і залиш цей BAT поруч із README-APPLY.txt.
-    goto :fail
-)
-if not exist "%PATCH_DIR%studio\backend\models\providers.py" (
-    echo [ПОМИЛКА] Не знайдено providers.py у папці патча.
-    goto :fail
-)
-if not exist "%PATCH_DIR%studio\backend\models\inference.py" (
-    echo [ПОМИЛКА] Не знайдено inference.py у папці патча.
-    goto :fail
-)
-if not exist "%PATCH_DIR%studio\backend\core\inference\external_provider.py" (
-    echo [ПОМИЛКА] Не знайдено external_provider.py у папці патча.
-    goto :fail
-)
+if not exist "%PATCH_DIR%studio\frontend\dist\" goto missing_patch_dist
+if not exist "%PATCH_DIR%studio\backend\models\providers.py" goto missing_patch_providers
+if not exist "%PATCH_DIR%studio\backend\models\inference.py" goto missing_patch_inference
+if not exist "%PATCH_DIR%studio\backend\core\inference\external_provider.py" goto missing_patch_external
 
-echo [OK] Файли патча знайдено.
+echo Patch files found.
 echo.
-echo Перевірка стандартного шляху встановлення...
+echo Checking the default Unsloth installation path...
 
-if not exist "%TARGET_DIR%\backend\core\inference\external_provider.py" (
-    echo Стандартний шлях не знайдено:
-    echo %TARGET_DIR%
-    echo.
-    echo Вкажи повний шлях до папки "studio" усередині site-packages.
-    echo Приклад: C:\Users\ТВОЄ_ІМЯ\.unsloth\studio\unsloth_studio\Lib\site-packages\studio
-    echo Встав шлях без лапок.
-    set /p "TARGET_DIR=Шлях: "
-)
+if exist "%TARGET_DIR%\backend\core\inference\external_provider.py" goto target_found
 
-if not exist "%TARGET_DIR%\backend\core\inference\external_provider.py" (
-    echo.
-    echo [ПОМИЛКА] У вказаній папці не знайдено встановлений Unsloth Studio.
-    goto :fail
-)
-if not exist "%TARGET_DIR%\frontend\dist\" (
-    echo.
-    echo [ПОМИЛКА] У цільовій папці немає frontend\dist.
-    goto :fail
-)
-if not exist "%TARGET_DIR%\backend\models\providers.py" (
-    echo.
-    echo [ПОМИЛКА] Не знайдено backend\models\providers.py.
-    goto :fail
-)
-if not exist "%TARGET_DIR%\backend\models\inference.py" (
-    echo.
-    echo [ПОМИЛКА] Не знайдено backend\models\inference.py.
-    goto :fail
-)
+echo Default installation path was not found.
+echo Enter the full path to the installed site-packages\studio folder.
+echo Example: C:\Users\YourName\.unsloth\studio\unsloth_studio\Lib\site-packages\studio
+echo Do not include quotation marks.
+set "TARGET_DIR="
+set /p "TARGET_DIR=Studio folder path: "
+set "TARGET_DIR=%TARGET_DIR:"=%"
 
-echo [OK] Встановлений Unsloth Studio знайдено:
-echo %TARGET_DIR%
+if not exist "%TARGET_DIR%\backend\core\inference\external_provider.py" goto target_not_found
+
+goto target_validate
+
+:target_found
+echo Default installation path found.
+
+:target_validate
+if not exist "%TARGET_DIR%\frontend\dist\" goto target_dist_missing
+if not exist "%TARGET_DIR%\backend\models\providers.py" goto target_providers_missing
+if not exist "%TARGET_DIR%\backend\models\inference.py" goto target_inference_missing
+
 echo.
-echo ВАЖЛИВО: повністю закрий Unsloth Studio перед продовженням.
-echo Також закрий його фоновий процес, якщо він залишився запущеним.
+echo Target folder validated.
 echo.
-choice /C YN /N /M "Продовжити встановлення патча? [Y/N] "
-if errorlevel 2 goto :cancel
+echo Close Unsloth Studio completely before continuing.
+echo Press Y to continue or N to cancel.
+choice /C YN /N
+if errorlevel 2 goto cancelled
 
-for /f "delims=" %%i in ('powershell -NoProfile -Command "Get-Date -Format yyyyMMdd-HHmmss"') do set "STAMP=%%i"
-if not defined STAMP set "STAMP=backup"
-
-set "BACKUP_DIR=%TEMP%\unsloth-studio-backup-%STAMP%"
 echo.
-echo 1. Створення резервної копії:
-echo %BACKUP_DIR%
-
+echo Creating a backup...
 mkdir "%BACKUP_DIR%\frontend" 2>nul
 mkdir "%BACKUP_DIR%\backend\models" 2>nul
 mkdir "%BACKUP_DIR%\backend\core\inference" 2>nul
 
-xcopy "%TARGET_DIR%\frontend\dist" "%BACKUP_DIR%\frontend\dist\" /E /I /H /K /Y >nul
-if errorlevel 2 (
-    echo [ПОМИЛКА] Не вдалося створити резервну копію frontend.
-    goto :fail
-)
-copy /y "%TARGET_DIR%\backend\models\providers.py" "%BACKUP_DIR%\backend\models\" >nul
-if errorlevel 1 goto :backup_failed
-copy /y "%TARGET_DIR%\backend\models\inference.py" "%BACKUP_DIR%\backend\models\" >nul
-if errorlevel 1 goto :backup_failed
-copy /y "%TARGET_DIR%\backend\core\inference\external_provider.py" "%BACKUP_DIR%\backend\core\inference\" >nul
-if errorlevel 1 goto :backup_failed
-echo [OK] Резервну копію створено.
+robocopy "%TARGET_DIR%\frontend\dist" "%BACKUP_DIR%\frontend\dist" /MIR /R:1 /W:1 /NFL /NDL /NJH /NJS
+if errorlevel 8 goto backup_failed
+copy /Y "%TARGET_DIR%\backend\models\providers.py" "%BACKUP_DIR%\backend\models\providers.py" >nul
+if errorlevel 1 goto backup_failed
+copy /Y "%TARGET_DIR%\backend\models\inference.py" "%BACKUP_DIR%\backend\models\inference.py" >nul
+if errorlevel 1 goto backup_failed
+copy /Y "%TARGET_DIR%\backend\core\inference\external_provider.py" "%BACKUP_DIR%\backend\core\inference\external_provider.py" >nul
+if errorlevel 1 goto backup_failed
 
+echo Backup created successfully.
 echo.
-echo 2. Оновлення файлів бекенду...
-copy /y "%PATCH_DIR%studio\backend\models\providers.py" "%TARGET_DIR%\backend\models\providers.py" >nul
-if errorlevel 1 goto :install_failed
-copy /y "%PATCH_DIR%studio\backend\models\inference.py" "%TARGET_DIR%\backend\models\inference.py" >nul
-if errorlevel 1 goto :install_failed
-copy /y "%PATCH_DIR%studio\backend\core\inference\external_provider.py" "%TARGET_DIR%\backend\core\inference\external_provider.py" >nul
-if errorlevel 1 goto :install_failed
-echo [OK] Файли бекенду оновлено.
+echo Updating backend files...
+copy /Y "%PATCH_DIR%studio\backend\models\providers.py" "%TARGET_DIR%\backend\models\providers.py" >nul
+if errorlevel 1 goto install_failed
+copy /Y "%PATCH_DIR%studio\backend\models\inference.py" "%TARGET_DIR%\backend\models\inference.py" >nul
+if errorlevel 1 goto install_failed
+copy /Y "%PATCH_DIR%studio\backend\core\inference\external_provider.py" "%TARGET_DIR%\backend\core\inference\external_provider.py" >nul
+if errorlevel 1 goto install_failed
 
-echo.
-echo 3. Оновлення frontend dist...
-robocopy "%PATCH_DIR%studio\frontend\dist" "%TARGET_DIR%\frontend\dist" /MIR
-if errorlevel 8 goto :install_failed
-echo [OK] Frontend оновлено.
+echo Updating frontend files...
+robocopy "%PATCH_DIR%studio\frontend\dist" "%TARGET_DIR%\frontend\dist" /MIR /R:1 /W:1 /NFL /NDL /NJH /NJS
+if errorlevel 8 goto install_failed
 
 echo.
 echo ========================================================
-echo [УСПІХ] Патч встановлено.
-echo Резервна копія:
-echo %BACKUP_DIR%
-echo.
-echo Тепер запусти Unsloth Studio та перевір Custom connection.
-echo Не видаляй резервну копію, доки не переконаєшся, що все працює.
+echo SUCCESS. Patch installed.
+echo Backup folder:
+echo "%BACKUP_DIR%"
+echo Start Unsloth Studio and check the Custom connection settings.
+echo Keep the backup until everything has been tested.
 echo ========================================================
 pause
 exit /b 0
+
+:missing_patch_dist
+echo ERROR: Missing studio\frontend\dist in the extracted patch folder.
+goto failed
+
+:missing_patch_providers
+echo ERROR: Missing providers.py in the patch folder.
+goto failed
+
+:missing_patch_inference
+echo ERROR: Missing inference.py in the patch folder.
+goto failed
+
+:missing_patch_external
+echo ERROR: Missing external_provider.py in the patch folder.
+goto failed
+
+:target_not_found
+echo ERROR: The selected folder is not a valid Unsloth Studio installation.
+goto failed
+
+:target_dist_missing
+echo ERROR: The installation folder has no frontend\dist directory.
+goto failed
+
+:target_providers_missing
+echo ERROR: The installation folder has no backend\models\providers.py file.
+goto failed
+
+:target_inference_missing
+echo ERROR: The installation folder has no backend\models\inference.py file.
+goto failed
 
 :backup_failed
-echo.
-echo [ПОМИЛКА] Не вдалося повністю створити резервну копію.
-echo Оновлення скасовано. Перевір доступ до папки.
-goto :fail
+echo ERROR: Backup could not be completed. No patch files were changed.
+goto failed
 
 :install_failed
-echo.
-echo [ПОМИЛКА] Під час встановлення сталася помилка.
-echo Резервна копія, якщо була створена:
-echo %BACKUP_DIR%
-echo Поверни з неї попередні файли вручну перед наступним запуском.
-goto :fail
+echo ERROR: Patch installation failed. Restoring files from the backup...
+robocopy "%BACKUP_DIR%\frontend\dist" "%TARGET_DIR%\frontend\dist" /MIR /R:1 /W:1 /NFL /NDL /NJH /NJS
+copy /Y "%BACKUP_DIR%\backend\models\providers.py" "%TARGET_DIR%\backend\models\providers.py" >nul
+copy /Y "%BACKUP_DIR%\backend\models\inference.py" "%TARGET_DIR%\backend\models\inference.py" >nul
+copy /Y "%BACKUP_DIR%\backend\core\inference\external_provider.py" "%TARGET_DIR%\backend\core\inference\external_provider.py" >nul
+echo Previous files were restored where possible.
+goto failed
 
-:cancel
-echo.
-echo Встановлення скасовано. Жодних змін не внесено.
+:cancelled
+echo Installation cancelled. No files were changed.
 pause
 exit /b 0
 
-:fail
+:failed
 echo.
 pause
 exit /b 1
