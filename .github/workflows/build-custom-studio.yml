@@ -79,48 +79,30 @@ jobs:
           ==============================================
 
           Contents:
+            apply_patch.bat
             studio/frontend/dist/
             studio/backend/models/providers.py
             studio/backend/models/inference.py
             studio/backend/core/inference/external_provider.py
 
           Apply on Windows:
-          1. Stop Unsloth Studio and its backend before replacing files.
-          2. Extract this artifact to a temporary folder.
-          3. Set $StudioRoot to the local Studio source/install root that contains
-             the "studio\frontend" and "studio\backend" directories. For a
-             packaged install, use the directory containing those paths.
-          4. Set $ArtifactRoot to the extracted artifact directory.
-          5. Back up the current files, then copy the patch into the matching
-             relative paths. Run the following in PowerShell:
-
-             $StudioRoot = "C:\path\to\Unsloth"
-             $ArtifactRoot = "C:\path\to\extracted\unsloth-custom-reasoning-patch"
-             $BackupRoot = Join-Path $StudioRoot ("backup-custom-reasoning-" + (Get-Date -Format "yyyyMMdd-HHmmss"))
-
-             New-Item -ItemType Directory -Force -Path (Join-Path $BackupRoot "studio\frontend") | Out-Null
-             New-Item -ItemType Directory -Force -Path (Join-Path $BackupRoot "studio\backend\models") | Out-Null
-             New-Item -ItemType Directory -Force -Path (Join-Path $BackupRoot "studio\backend\core\inference") | Out-Null
-
-             Copy-Item (Join-Path $StudioRoot "studio\frontend\dist") (Join-Path $BackupRoot "studio\frontend\dist") -Recurse
-             Copy-Item (Join-Path $StudioRoot "studio\backend\models\providers.py") (Join-Path $BackupRoot "studio\backend\models\providers.py")
-             Copy-Item (Join-Path $StudioRoot "studio\backend\models\inference.py") (Join-Path $BackupRoot "studio\backend\models\inference.py")
-             Copy-Item (Join-Path $StudioRoot "studio\backend\core\inference\external_provider.py") (Join-Path $BackupRoot "studio\backend\core\inference\external_provider.py")
-
-             robocopy (Join-Path $ArtifactRoot "studio\frontend\dist") (Join-Path $StudioRoot "studio\frontend\dist") /MIR
-             Copy-Item (Join-Path $ArtifactRoot "studio\backend\models\providers.py") (Join-Path $StudioRoot "studio\backend\models\providers.py") -Force
-             Copy-Item (Join-Path $ArtifactRoot "studio\backend\models\inference.py") (Join-Path $StudioRoot "studio\backend\models\inference.py") -Force
-             Copy-Item (Join-Path $ArtifactRoot "studio\backend\core\inference\external_provider.py") (Join-Path $StudioRoot "studio\backend\core\inference\external_provider.py") -Force
-
-          6. Restart Unsloth Studio. Keep the backup until the updated UI and
-             Custom reasoning_effort requests have been checked.
+          1. Fully close Unsloth Studio and its background process.
+          2. Extract the entire artifact ZIP into a normal folder.
+          3. Keep apply_patch.bat beside this README and the studio folder.
+          4. Double-click apply_patch.bat and confirm the prompt.
+             It checks the standard installation path under %USERPROFILE% first.
+             If that path is different, it asks for the full path to the installed
+             site-packages\\studio directory.
+          5. The script makes a backup under %TEMP% before replacing files.
+          6. Start Unsloth Studio and check the Custom connection reasoning
+             settings. Keep the backup until the updated UI and requests work.
 
           Notes:
           - The frontend dist is mirrored so obsolete bundle files are removed.
-          - The two Python files are replaced individually.
-          - If the install uses a different internal directory layout, map the
-            three artifact paths to the corresponding live Studio paths rather
-            than overwriting unrelated application files.
+          - The three Python files are replaced individually.
+          - Do not run the script while Studio is open.
+          - If your installation has a different internal layout, enter the
+            correct site-packages\\studio directory when prompted.
           EOF
 
       - name: Upload patch artifact
@@ -133,5 +115,6 @@ jobs:
             studio/backend/models/inference.py
             studio/backend/core/inference/external_provider.py
             README-APPLY.txt
+            apply_patch.bat
           if-no-files-found: error
           retention-days: 14
