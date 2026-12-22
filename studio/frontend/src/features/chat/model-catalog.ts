@@ -15,7 +15,8 @@ export type ReasoningEffortLevel =
   | "medium"
   | "high"
   | "xhigh"
-  | "max";
+  | "max"
+  | (string & {});
 
 /** Weakest -> strongest. Keep in sync with _REASONING_EFFORT_SCALE in llama_cpp.py. */
 export const REASONING_EFFORT_SCALE = [

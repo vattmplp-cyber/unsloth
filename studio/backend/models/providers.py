@@ -9,12 +9,24 @@ import re
 from typing import Literal, Optional
 from urllib.parse import quote
 
-from pydantic import BaseModel, ConfigDict, Field, StrictBool, ValidationError, field_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    StrictBool,
+    StrictStr,
+    ValidationError,
+    field_validator,
+)
 
 from utils.first_token_timeout import MAX_MINUTES as FIRST_TOKEN_MAX_MINUTES
 
 ProviderApiType = Literal["chat_completions", "responses", "systemone"]
 ProviderCompactionMode = Literal["summary", "rolling", "checkpoint"]
+DEFAULT_CUSTOM_REASONING_EFFORT_LEVELS = ("none", "low", "medium", "high")
+_MAX_CUSTOM_REASONING_EFFORT_LEVELS = 32
+_MAX_CUSTOM_REASONING_EFFORT_INPUT_ITEMS = 128
+_MAX_CUSTOM_REASONING_EFFORT_LENGTH = 64
 
 
 class ProviderReasoningConfig(BaseModel):
@@ -26,6 +38,42 @@ class ProviderReasoningConfig(BaseModel):
     style: Literal[
         "reasoning_effort", "reasoning", "thinking", "chat_template_kwargs.enable_thinking"
     ]
+    reasoning_effort_levels: Optional[list[StrictStr]] = None
+
+    @field_validator("reasoning_effort_levels", mode = "before")
+    @classmethod
+    def normalize_reasoning_effort_levels(cls, value):
+        if value is None:
+            return None
+        if not isinstance(value, list):
+            raise ValueError("reasoning_effort_levels must be a list of strings.")
+        if len(value) > _MAX_CUSTOM_REASONING_EFFORT_INPUT_ITEMS:
+            raise ValueError(
+                f"reasoning_effort_levels may contain at most "
+                f"{_MAX_CUSTOM_REASONING_EFFORT_INPUT_ITEMS} raw entries."
+            )
+        levels: list[str] = []
+        seen: set[str] = set()
+        for item in value:
+            if not isinstance(item, str):
+                raise ValueError("reasoning_effort_levels entries must be strings.")
+            level = item.strip()
+            if not level:
+                continue
+            if len(level) > _MAX_CUSTOM_REASONING_EFFORT_LENGTH:
+                raise ValueError(
+                    f"reasoning_effort_levels entries must be at most "
+                    f"{_MAX_CUSTOM_REASONING_EFFORT_LENGTH} characters."
+                )
+            if level not in seen:
+                seen.add(level)
+                levels.append(level)
+        if len(levels) > _MAX_CUSTOM_REASONING_EFFORT_LEVELS:
+            raise ValueError(
+                f"reasoning_effort_levels may contain at most "
+                f"{_MAX_CUSTOM_REASONING_EFFORT_LEVELS} unique values."
+            )
+        return levels or list(DEFAULT_CUSTOM_REASONING_EFFORT_LEVELS)
 
 
 def normalize_provider_reasoning_config(value) -> Optional[dict]:
@@ -33,7 +81,16 @@ def normalize_provider_reasoning_config(value) -> Optional[dict]:
     if isinstance(value, ProviderReasoningConfig):
         value = value.model_dump()
     try:
-        return ProviderReasoningConfig.model_validate(value).model_dump()
+        normalized = ProviderReasoningConfig.model_validate(value).model_dump()
+        if normalized["style"] == "reasoning_effort":
+            normalized["reasoning_effort_levels"] = (
+                normalized.get("reasoning_effort_levels")
+                or list(DEFAULT_CUSTOM_REASONING_EFFORT_LEVELS)
+            )
+        else:
+            # Other reasoning dialects do not consume an effort ladder.
+            normalized.pop("reasoning_effort_levels", None)
+        return normalized
     except (ValidationError, TypeError, ValueError):
         return None
 

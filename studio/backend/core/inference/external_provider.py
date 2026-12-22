@@ -52,6 +52,7 @@ from core.inference.openai_realtime_speech import (
     uses_openai_realtime_speech,
 )
 from models.providers import (
+    DEFAULT_CUSTOM_REASONING_EFFORT_LEVELS,
     normalize_provider_extra_headers,
     normalize_provider_reasoning_config,
     render_provider_extra_headers,
@@ -1793,18 +1794,34 @@ def custom_reasoning_fields(
     """Emit exactly one explicitly configured dialect. Disabled/corrupt config emits nothing."""
     if not config or not config["enabled"]:
         return {}
+    style = config["style"]
     off = enable_thinking is False or reasoning_effort == "none"
-    # Explicit off must still reach the server when a previous model left a wider effort level.
-    if (
-        not off
-        and reasoning_effort is not None
-        and reasoning_effort not in {"low", "medium", "high"}
-    ):
+    if style == "reasoning_effort":
+        levels = config.get("reasoning_effort_levels") or list(
+            DEFAULT_CUSTOM_REASONING_EFFORT_LEVELS
+        )
+        # "none" is the Off choice only when this connection offers it.
+        if off:
+            return {"reasoning_effort": "none"} if "none" in levels else {}
+        # Do not silently rewrite a configured provider value (e.g. xhigh or vendor-specific).
+        if reasoning_effort is not None:
+            return (
+                {"reasoning_effort": reasoning_effort}
+                if reasoning_effort in levels
+                else {}
+            )
+        fallback = "medium" if "medium" in levels else next(
+            (level for level in levels if level != "none"), None
+        )
+        return {"reasoning_effort": fallback} if fallback is not None else {}
+    # The legacy reasoning dialect retains its original limited mapping.
+    if not off and reasoning_effort is not None and reasoning_effort not in {
+        "low",
+        "medium",
+        "high",
+    }:
         return {}
     effort = "none" if off else (reasoning_effort or "medium")
-    style = config["style"]
-    if style == "reasoning_effort":
-        return {"reasoning_effort": effort}
     if style == "reasoning":
         return {"reasoning": {"enabled": False} if off else {"effort": effort}}
     if style == "thinking":

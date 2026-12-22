@@ -475,23 +475,43 @@ export interface SliderLevel {
   label: string;
 }
 
-export function effortLabel(level: string, modelId?: string | null): string {
-  if (level === OFF_LEVEL) {
-    return "Off";
+export function effortLabel(
+  level: string,
+  modelId?: string | null,
+  isCustomProvider = false,
+): string {
+  if (level === OFF_LEVEL || level === "none") return "Off";
+  const known: Record<string, string> = {
+    minimal: "Minimal",
+    low: "Low",
+    medium: "Medium",
+    high: "High",
+    max: "Max",
+  };
+  if (level === "xhigh") {
+    const id = norm(modelId);
+    return !isCustomProvider &&
+      (id.startsWith("claude-opus-4-6") || id.startsWith("claude-sonnet-4-6"))
+      ? "Max"
+      : "Extra High";
   }
-  if (level !== "xhigh") {
-    return level.charAt(0).toUpperCase() + level.slice(1);
-  }
-  const id = norm(modelId);
-  return id.startsWith("claude-opus-4-6") || id.startsWith("claude-sonnet-4-6")
-    ? "Max"
-    : "Extra High";
+  const standard = known[level];
+  if (standard) return standard;
+  const readable = level
+    .trim()
+    .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
+    .replace(/[_-]+/g, " ")
+    .replace(/\s+/g, " ");
+  return readable
+    ? readable.charAt(0).toUpperCase() + readable.slice(1)
+    : level;
 }
 
 export function sliderLevels(
   levels: readonly string[],
   supportsOff: boolean,
   modelId?: string | null,
+  isCustomProvider = false,
 ): SliderLevel[] {
   const out: SliderLevel[] = supportsOff
     ? [{ value: OFF_LEVEL, label: effortLabel(OFF_LEVEL) }]
@@ -500,7 +520,7 @@ export function sliderLevels(
     if (level === "none" && supportsOff) {
       continue;
     }
-    out.push({ value: level, label: effortLabel(level, modelId) });
+    out.push({ value: level, label: effortLabel(level, modelId, isCustomProvider) });
   }
   return out;
 }

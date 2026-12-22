@@ -92,6 +92,24 @@ test("the shipped adapter sends Custom controls only for the selected connection
   }
 });
 
+test("the Custom adapter forwards configured reasoning_effort strings unchanged", () => {
+  const levels = ["none", "minimal", "low", "medium", "high", "xhigh", "max", "vendor-fast"];
+  const reasoningConfig = {
+    enabled: true,
+    style: "reasoning_effort" as const,
+    reasoning_effort_levels: levels,
+  };
+  const custom = { providerType: "custom", reasoningConfig };
+  const caps = getExternalReasoningCapabilities("custom", "gateway", { reasoningConfig });
+  assert.deepEqual([...caps.reasoningEffortLevels], levels);
+  for (const level of levels) {
+    assert.deepEqual(
+      externalReasoningFields(caps, true, level, custom),
+      { reasoning_effort: level },
+    );
+  }
+});
+
 test("an external effort of none reads as thinking off", () => {
   const gpt = getExternalReasoningCapabilities("openai", "gpt-5.1");
   assert.equal(gpt.reasoningStyle, "reasoning_effort");

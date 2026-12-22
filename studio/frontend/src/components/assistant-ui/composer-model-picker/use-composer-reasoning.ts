@@ -193,7 +193,11 @@ export function useComposerReasoning(
   const offStop = isEffort && supportsOff && !lockedOn;
   const t = useT();
   const effortText = (level: string) => {
-    const label = effortLabel(level, externalSelection?.modelId);
+    const label = effortLabel(
+      level,
+      externalSelection?.modelId,
+      provider?.providerType === "custom",
+    );
     if (level === "xhigh") {
       return t(
         label === "Max"
@@ -205,7 +209,12 @@ export function useComposerReasoning(
     return key ? t(key) : label;
   };
   const levels = isEffort
-    ? sliderLevels(ladder, offStop, externalSelection?.modelId).map(
+    ? sliderLevels(
+        ladder,
+        offStop,
+        externalSelection?.modelId,
+        provider?.providerType === "custom",
+      ).map(
         (level) => ({ ...level, label: effortText(level.value) }),
       )
     : [];

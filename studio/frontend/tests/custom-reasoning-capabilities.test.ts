@@ -41,6 +41,25 @@ for (const style of [
   });
 }
 
+test("Custom reasoning_effort reads its configured ladder and exposes Off only when none is offered", () => {
+  const levels = ["none", "minimal", "xhigh", "max", "vendor_fast"];
+  const caps = getExternalReasoningCapabilities("custom", "gateway-model", {
+    reasoningConfig: { enabled: true, style: "reasoning_effort", reasoning_effort_levels: levels },
+  });
+  assert.deepEqual([...caps.reasoningEffortLevels], levels);
+  assert.equal(caps.supportsReasoningOff, true);
+
+  const noOff = getExternalReasoningCapabilities("custom", "gateway-model", {
+    reasoningConfig: {
+      enabled: true,
+      style: "reasoning_effort",
+      reasoning_effort_levels: ["minimal", "provider-fast"],
+    },
+  });
+  assert.deepEqual([...noOff.reasoningEffortLevels], ["minimal", "provider-fast"]);
+  assert.equal(noOff.supportsReasoningOff, false);
+});
+
 test("unconfigured Custom keeps mandatory-reasoning routes always on", () => {
   const caps = getExternalReasoningCapabilities("custom", "deepseek/deepseek-r1", {});
   assert.equal(caps.supportsReasoning, true);

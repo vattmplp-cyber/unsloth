@@ -35,6 +35,9 @@ BAD = [
     {"enabled": 1, "style": "thinking"},
     {"enabled": True, "style": "unknown"},
     {"enabled": True, "style": "thinking", "extra": 1},
+    {"enabled": True, "style": "reasoning_effort", "reasoning_effort_levels": ["low", 1]},
+    {"enabled": True, "style": "reasoning_effort", "reasoning_effort_levels": "low"},
+    {"enabled": True, "style": "reasoning_effort", "reasoning_effort_levels": ["low"] * 129},
     {"style": "thinking"},
     ["thinking"],
 ]
@@ -43,8 +46,13 @@ PROVIDER = {"provider_type": "custom", "display_name": "Gateway"}
 CHAT = {"messages": [{"role": "user", "content": "hi"}], "model": "test-model"}
 
 
-def config(style = "reasoning_effort", enabled = True):
-    return {"enabled": enabled, "style": style}
+def config(style = "reasoning_effort", enabled = True, levels = None):
+    value = {"enabled": enabled, "style": style}
+    if style == "reasoning_effort":
+        value["reasoning_effort_levels"] = (
+            ["none", "low", "medium", "high"] if levels is None else levels
+        )
+    return value
 
 
 def expected(style, effort = "medium"):
@@ -163,7 +171,10 @@ def test_strict_schema(schema):
     field = "provider_reasoning_config" if schema is ChatCompletionRequest else "reasoning_config"
     payload = dict(PROVIDER, messages = [])
     for value in [None, *[config(style, enabled) for style in STYLES for enabled in (True, False)]]:
-        assert schema(**payload, **{field: value}).model_dump()[field] == value
+        actual = schema(**payload, **{field: value}).model_dump()[field]
+        if isinstance(actual, dict):
+            actual = {key: item for key, item in actual.items() if item is not None}
+        assert actual == value
     for bad in BAD:
         with pytest.raises(ValidationError):
             schema(**payload, **{field: bad})
@@ -203,6 +214,74 @@ def test_style_controls_real_http(harness, style, mode):
     ]:
         body = harness.send(mode, config(style), **controls)
         assert reasoning(body) == (expected(style, effort) if effort else {}), controls
+
+
+def test_custom_effort_levels_normalize_persist_and_forward_verbatim(harness):
+    h = harness
+    raw_levels = [" none ", "minimal", "", "minimal", "xhigh", "max", "vendor-fast "]
+    normalized_levels = ["none", "minimal", "xhigh", "max", "vendor-fast"]
+    created = h.api(
+        "POST",
+        status = 201,
+        **PROVIDER,
+        base_url = h.url,
+        reasoning_config = config(levels = raw_levels),
+    )
+    assert created["reasoning_config"]["reasoning_effort_levels"] == normalized_levels
+    provider_id = created["id"]
+
+    updated = h.api(
+        "PUT",
+        f"/{provider_id}",
+        reasoning_config = config(levels = normalized_levels),
+    )
+    assert updated["reasoning_config"]["reasoning_effort_levels"] == normalized_levels
+    providers_db.reset_schema_state_for_tests()
+    assert (
+        providers_db.get_provider(provider_id)["reasoning_config"]["reasoning_effort_levels"]
+        == normalized_levels
+    )
+
+    # Exercise both the direct ExternalProviderClient and the saved-provider route through HTTP.
+    for mode in ("client", "route"):
+        for level in normalized_levels:
+            body = h.send(
+                mode,
+                config(levels = normalized_levels),
+                reasoning_effort = level,
+                enable_thinking = True,
+            )
+            assert body["reasoning_effort"] == level, (mode, level, body)
+
+    legacy = h.api(
+        "POST",
+        status = 201,
+        provider_type = "custom",
+        display_name = "Legacy config without levels",
+        base_url = h.url,
+        reasoning_config = {"enabled": True, "style": "reasoning_effort"},
+    )
+    assert legacy["reasoning_config"]["reasoning_effort_levels"] == [
+        "none",
+        "low",
+        "medium",
+        "high",
+    ]
+
+    empty = h.api(
+        "POST",
+        status = 201,
+        provider_type = "custom",
+        display_name = "Empty levels",
+        base_url = h.url,
+        reasoning_config = config(levels = []),
+    )
+    assert empty["reasoning_config"]["reasoning_effort_levels"] == [
+        "none",
+        "low",
+        "medium",
+        "high",
+    ]
 
 
 def test_fail_closed_and_legacy_body(harness):

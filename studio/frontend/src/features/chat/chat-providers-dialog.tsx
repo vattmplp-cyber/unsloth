@@ -108,6 +108,8 @@ import {
 
 import {
   type CustomReasoningConfig,
+  DEFAULT_CUSTOM_REASONING_EFFORT_LEVELS,
+  STANDARD_CUSTOM_REASONING_EFFORT_LEVELS,
   normalizeCustomReasoningConfig,
 } from "./custom-reasoning";
 import { normalizeProviderBaseUrl } from "./provider-base-url";
@@ -531,6 +533,7 @@ export function ChatProvidersSettings({
   );
   const [isReasoningModel, setIsReasoningModel] = useState(false);
   const [reasoningConfig, setReasoningConfig] = useState<CustomReasoningConfig | null>(null);
+  const [reasoningEffortDraft, setReasoningEffortDraft] = useState("");
   const [autoReloadModels, setAutoReloadModels] = useState(false);
   const [sharedDraft, setSharedDraft] = useState(false);
   const [requestUsage, setRequestUsage] = useState(false);
@@ -618,6 +621,45 @@ export function ChatProvidersSettings({
     (!editingProviderId || editingBackendProviderType === "custom");
   const showCustomReasoning =
     isCustomReasoningConnection && apiType === "chat_completions";
+  const selectedReasoningEffortLevels =
+    reasoningConfig?.reasoning_effort_levels ??
+    DEFAULT_CUSTOM_REASONING_EFFORT_LEVELS;
+
+  function toggleReasoningEffortLevel(level: string) {
+    setReasoningConfig((current) => {
+      if (!current) return current;
+      const levels =
+        current.reasoning_effort_levels ??
+        [...DEFAULT_CUSTOM_REASONING_EFFORT_LEVELS];
+      const next = levels.includes(level)
+        ? levels.filter((item) => item !== level)
+        : [...levels, level];
+      if (next.length === 0) {
+        return {
+          ...current,
+          reasoning_effort_levels: [...DEFAULT_CUSTOM_REASONING_EFFORT_LEVELS],
+        };
+      }
+      if (next.length > 32) return current;
+      return { ...current, reasoning_effort_levels: next };
+    });
+  }
+
+  function addReasoningEffortLevel() {
+    const level = reasoningEffortDraft.trim();
+    if (!level) return;
+    setReasoningConfig((current) => {
+      if (!current) return current;
+      const levels =
+        current.reasoning_effort_levels ??
+        [...DEFAULT_CUSTOM_REASONING_EFFORT_LEVELS];
+      if (levels.includes(level) || levels.length >= 32 || level.length > 64) {
+        return current;
+      }
+      return { ...current, reasoning_effort_levels: [...levels, level] };
+    });
+    setReasoningEffortDraft("");
+  }
   // Unsloth runs Search, Tools, MCP and RAG on this machine for any provider advertising the
   // capability, with no extra opt-in. Say so where the connection is created: tool results
   // also travel back to the provider as the next turn's input.
@@ -919,6 +961,7 @@ export function ChatProvidersSettings({
     setExtraHeadersDraft("");
     setApiType("chat_completions");
     setReasoningConfig(null);
+    setReasoningEffortDraft("");
     setRequestUsage(false);
     setEditingBackendProviderType(null);
     const entry = registryByType.get(providerType);
@@ -1036,6 +1079,7 @@ export function ChatProvidersSettings({
     setExtraHeadersDraft("");
     setApiType("chat_completions");
     setReasoningConfig(null);
+    setReasoningEffortDraft("");
     setEditingBackendProviderType(null);
     setAvailableModels([]);
     setSelectedModelIds([]);
@@ -2054,6 +2098,7 @@ export function ChatProvidersSettings({
         ? (normalizeCustomReasoningConfig(provider.reasoningConfig) ?? null)
         : null,
     );
+    setReasoningEffortDraft("");
     // Seeded at the floor: parseMaxOutputTokens throws below it, so a row stored under one would
     // fail every unrelated edit. The resolver already reads it as the floor.
     setMaxOutputTokensDraft(
@@ -2703,10 +2748,13 @@ export function ChatProvidersSettings({
                     id="provider-reasoning-support"
                     checked={reasoningConfig?.enabled === true}
                     aria-describedby="provider-reasoning-support-help"
-                    onCheckedChange={(checked) => setReasoningConfig({
+                    onCheckedChange={(checked) => setReasoningConfig((current) => ({
                       enabled: checked === true,
-                      style: reasoningConfig?.style ?? "reasoning_effort",
-                    })}
+                      style: current?.style ?? "reasoning_effort",
+                      ...(current?.reasoning_effort_levels
+                        ? { reasoning_effort_levels: current.reasoning_effort_levels }
+                        : {}),
+                    }))}
                   />
                   Enable reasoning controls
                 </label>
@@ -2724,10 +2772,13 @@ export function ChatProvidersSettings({
                   <div className="mt-[var(--ui-title-cap-inset)] flex min-w-0 flex-col gap-1.5 @max-[520px]:mt-0">
                     <Select
                       value={reasoningConfig.style}
-                      onValueChange={(style) => setReasoningConfig({
+                      onValueChange={(style) => setReasoningConfig((current) => ({
                         enabled: true,
                         style: style as CustomReasoningConfig["style"],
-                      })}
+                        ...(current?.reasoning_effort_levels
+                          ? { reasoning_effort_levels: current.reasoning_effort_levels }
+                          : {}),
+                      }))}
                     >
                       <SelectTrigger id="provider-reasoning-style" className="h-9 w-full text-sm" aria-describedby="provider-reasoning-style-help">
                         <SelectValue />
@@ -2747,6 +2798,86 @@ export function ChatProvidersSettings({
                           : reasoningConfig.style === "thinking"
                             ? 'Thinking off sends thinking: { type: "disabled" }.'
                             : "Thinking off sends chat_template_kwargs: { enable_thinking: false }."}
+                    </p>
+                  </div>
+                </div>
+              ) : null}
+              {reasoningConfig?.enabled &&
+              reasoningConfig.style === "reasoning_effort" ? (
+                <div className="grid grid-cols-[minmax(140px,1fr)_minmax(0,calc(320px*var(--ui-space-scale,1)))] items-start gap-4 py-3 @max-[520px]:grid-cols-1">
+                  <div className="flex min-w-0 flex-col gap-0.5">
+                    <Label>Reasoning effort levels</Label>
+                    <p className="text-xs leading-snug text-muted-foreground">
+                      Select the values this endpoint accepts. "none" appears as Off in the chat slider.
+                    </p>
+                  </div>
+                  <div className="flex min-w-0 flex-col gap-2">
+                    <div className="flex flex-wrap gap-1.5">
+                      {STANDARD_CUSTOM_REASONING_EFFORT_LEVELS.map((level) => {
+                        const selected = selectedReasoningEffortLevels.includes(level);
+                        return (
+                          <Button
+                            key={level}
+                            type="button"
+                            size="sm"
+                            variant={selected ? "secondary" : "outline"}
+                            aria-pressed={selected}
+                            onClick={() => toggleReasoningEffortLevel(level)}
+                          >
+                            {level}
+                          </Button>
+                        );
+                      })}
+                      {selectedReasoningEffortLevels
+                        .filter(
+                          (level) =>
+                            !(
+                              STANDARD_CUSTOM_REASONING_EFFORT_LEVELS as readonly string[]
+                            ).includes(level),
+                        )
+                        .map((level) => (
+                          <Button
+                            key={level}
+                            type="button"
+                            size="sm"
+                            variant="secondary"
+                            aria-label={`Remove ${level} reasoning effort level`}
+                            onClick={() => toggleReasoningEffortLevel(level)}
+                          >
+                            {level} ×
+                          </Button>
+                        ))}
+                    </div>
+                    <div className="flex gap-2">
+                      <Input
+                        value={reasoningEffortDraft}
+                        onChange={(event) => setReasoningEffortDraft(event.target.value)}
+                        onKeyDown={(event) => {
+                          if (event.key === "Enter") {
+                            event.preventDefault();
+                            addReasoningEffortLevel();
+                          }
+                        }}
+                        placeholder="Provider-specific level"
+                        aria-label="Custom reasoning effort level"
+                        maxLength={64}
+                        className="h-8 min-w-0 text-sm"
+                      />
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        disabled={
+                          !reasoningEffortDraft.trim() ||
+                          selectedReasoningEffortLevels.length >= 32
+                        }
+                        onClick={addReasoningEffortLevel}
+                      >
+                        Add
+                      </Button>
+                    </div>
+                    <p className="text-xs leading-snug text-muted-foreground">
+                      Removing the last level restores the default list. Levels are sent exactly as configured.
                     </p>
                   </div>
                 </div>

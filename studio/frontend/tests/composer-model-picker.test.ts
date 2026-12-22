@@ -2247,3 +2247,38 @@ test("Discover GGUF rows can run the Update their tag offers", () => {
     /tracksUpdates\s*\?\s*applyPickerUpdates\(offer\.quants, offerAnswer\)/,
   );
 });
+
+
+test("reasoning slider keeps arbitrary ladders in order and labels every level", () => {
+  const levels = ["none", "minimal", "high", "xhigh", "max", "provider_fast"];
+  const items = sliderLevels(levels, true, "openai/gpt-5");
+  assert.deepEqual(items.map((item) => item.value), [
+    OFF_LEVEL,
+    "minimal",
+    "high",
+    "xhigh",
+    "max",
+    "provider_fast",
+  ]);
+  assert.deepEqual(items.map((item) => item.label), [
+    "Off",
+    "Minimal",
+    "High",
+    "Extra High",
+    "Max",
+    "Provider fast",
+  ]);
+  assert.equal(effortLabel("none"), "Off");
+  assert.equal(effortLabel("xhigh", "claude-opus-4-6"), "Max");
+  assert.equal(effortLabel("xhigh", "claude-opus-4-6", true), "Extra High");
+  assert.equal(
+    sliderLevels(["xhigh"], false, "claude-opus-4-6", true)[0]?.label,
+    "Extra High",
+  );
+  assert.equal(sliderLevels(["low", "provider_fast"], false).length, 2);
+  assert.equal(sliderLevels(["low", "medium", "high", "max"], false).length, 4);
+  assert.equal(sliderLevels(
+    ["minimal", "low", "medium", "high", "xhigh", "max", "provider_fast"],
+    false,
+  ).length, 7);
+});

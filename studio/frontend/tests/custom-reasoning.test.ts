@@ -6,6 +6,7 @@ import test, { after } from "node:test";
 import "sonner"; // Load before installing the storage test’s partial DOM.
 import { createServer } from "vite";
 import type { ExternalProviderConfig } from "../src/features/chat/external-providers.ts";
+import type { ReasoningEffort } from "../src/features/chat/stores/chat-runtime-store.ts";
 import { installLocalStorageFake } from "./helpers/kit.ts";
 
 installLocalStorageFake();
@@ -112,11 +113,12 @@ for (const style of styles) {
     );
     assert.equal(bodies[2].reasoning_config, null);
     assert.equal("reasoning_config" in bodies[3], false);
+    const normalizedConfig = reasoning.normalizeCustomReasoningConfig(config) ?? config;
     providers.saveExternalProviders([
-      { ...connection, reasoningConfig: config },
+      { ...connection, reasoningConfig: normalizedConfig },
     ]);
     const loaded = providers.loadExternalProviders()[0];
-    assert.deepEqual(loaded.reasoningConfig, config);
+    assert.deepEqual(loaded.reasoningConfig, normalizedConfig);
     assert.deepEqual(
       (
         await routing.buildExternalRoutingFields({
@@ -125,10 +127,81 @@ for (const style of styles) {
           apiKey: "",
         })
       ).provider_reasoning_config,
-      config,
+      normalizedConfig,
     );
   });
 }
+
+test("Custom reasoning_effort ignores removed saved choices and respects Off support", () => {
+  const config = {
+    enabled: true,
+    style: "reasoning_effort",
+    reasoning_effort_levels: ["minimal", "high"],
+  };
+  assert.deepEqual(
+    reasoning.customReasoningRequestFields(config, true, "removed-provider-tier"),
+    { reasoning_effort: "minimal" },
+  );
+  assert.deepEqual(
+    reasoning.customReasoningRequestFields(config, false, "high"),
+    {},
+  );
+  assert.deepEqual(
+    reasoning.customReasoningRequestFields({
+      ...config,
+      reasoning_effort_levels: ["none", "xhigh"],
+    }, false, "high"),
+    { reasoning_effort: "none" },
+  );
+});
+
+test("chat reasoning state accepts provider-specific effort strings", () => {
+  const providerEffort: ReasoningEffort = "vendor-fast";
+  assert.equal(providerEffort, "vendor-fast");
+});
+
+test("legacy Custom reasoning_effort config receives the original default ladder", () => {
+  assert.deepEqual(
+    reasoning.normalizeCustomReasoningConfig({
+      enabled: true,
+      style: "reasoning_effort",
+    })?.reasoning_effort_levels,
+    ["none", "low", "medium", "high"],
+  );
+});
+
+test("Custom effort levels trim, deduplicate, default empty input, and reject non-strings", () => {
+  const config = reasoning.normalizeCustomReasoningConfig({
+    enabled: true,
+    style: "reasoning_effort",
+    reasoning_effort_levels: [" none ", "minimal", "", "minimal", "vendor-fast "],
+  });
+  assert.deepEqual(config?.reasoning_effort_levels, ["none", "minimal", "vendor-fast"]);
+  assert.deepEqual(
+    reasoning.normalizeCustomReasoningConfig({
+      enabled: true,
+      style: "reasoning_effort",
+      reasoning_effort_levels: [" ", ""],
+    })?.reasoning_effort_levels,
+    ["none", "low", "medium", "high"],
+  );
+  assert.equal(
+    reasoning.normalizeCustomReasoningConfig({
+      enabled: true,
+      style: "reasoning_effort",
+      reasoning_effort_levels: ["low", 42],
+    }),
+    undefined,
+  );
+  assert.equal(
+    reasoning.normalizeCustomReasoningConfig({
+      enabled: true,
+      style: "reasoning_effort",
+      reasoning_effort_levels: ["x".repeat(65)],
+    }),
+    undefined,
+  );
+});
 
 test("legacy, disabled and malformed Custom contracts fail closed even for known model names/URLs", async () => {
   for (const config of [

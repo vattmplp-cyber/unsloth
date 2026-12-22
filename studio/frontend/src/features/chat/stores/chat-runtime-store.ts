@@ -534,7 +534,8 @@ export type ReasoningEffort =
   | "medium"
   | "high"
   | "max"
-  | "xhigh";
+  | "xhigh"
+  | (string & {});
 
 let hasShownSettingsPersistenceWarning = false;
 let customPresetsMutationVersion = 0;

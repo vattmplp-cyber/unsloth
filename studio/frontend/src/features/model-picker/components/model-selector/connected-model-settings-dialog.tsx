@@ -45,6 +45,7 @@ import { ensureServedWindow } from "@/features/chat/served-window-refresh";
 // eslint-disable-next-line no-restricted-imports -- Avoid the chat barrel's React exports.
 import { servedWindowsVersion, subscribeServedWindows } from "@/features/chat/served-windows";
 import { useEffect, useState, useSyncExternalStore } from "react";
+import { effortLabel } from "@/components/assistant-ui/composer-model-picker/picker-model";
 import { useModelReasoningEffortStore } from "./model-reasoning-effort";
 
 /** A Select cannot carry an empty value, so absence needs a name. */
@@ -235,7 +236,7 @@ export function ConnectedModelSettingsDialog({
                   <SelectItem value={FOLLOW_CHAT}>Follow chat</SelectItem>
                   {efforts.map((level) => (
                     <SelectItem key={level} value={level}>
-                      {level}
+                      {effortLabel(level, modelId, providerType === "custom")}
                     </SelectItem>
                   ))}
                 </SelectContent>

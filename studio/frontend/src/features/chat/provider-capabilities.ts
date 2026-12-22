@@ -1413,7 +1413,20 @@ export function getExternalReasoningCapabilities(
           })
         : withEnableThinkingStyle();
     }
-    return config.style === "reasoning_effort" || config.style === "reasoning"
+    if (config.style === "reasoning_effort") {
+      const levels = config.reasoning_effort_levels ?? [
+        "none",
+        "low",
+        "medium",
+        "high",
+      ];
+      return withReasoningEffortStyle({
+        supportsReasoning: true,
+        supportsReasoningOff: levels.includes("none"),
+        reasoningEffortLevels: levels,
+      });
+    }
+    return config.style === "reasoning"
       ? withReasoningEffortStyle({
           supportsReasoning: true,
           supportsReasoningOff: true,
