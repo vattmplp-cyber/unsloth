@@ -116,6 +116,7 @@ jobs:
           with metadata.open("w", encoding="utf-8") as output:
               subprocess.run(
                   ["cargo", "metadata", "--locked", "--no-deps", "--format-version", "1"],
+                  cwd=cargo_toml.parent,
                   check=True,
                   stdout=output,
               )
