@@ -132,6 +132,7 @@ jobs:
         run: .github/scripts/prefetch-tauri-windows-tools.ps1
 
       - name: Build release executable and unsigned NSIS installer
+        working-directory: studio
         shell: pwsh
         env:
           # Match the current Desktop minimum; the Cargo app version is independent.
@@ -154,7 +155,7 @@ jobs:
 
           # --config uses JSON Merge Patch: null removes the signing command from
           # tauri.windows.conf.json; updater artifacts and signing are build-only disabled.
-          npx --prefix studio tauri build --bundles nsis --config "$configPath" --verbose
+          npx --prefix . tauri build --bundles nsis --config "$configPath" --verbose
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Verify outputs and write README-DESKTOP.txt
