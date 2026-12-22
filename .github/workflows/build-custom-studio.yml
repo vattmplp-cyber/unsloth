@@ -1,0 +1,123 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Copyright 2026-present the Unsloth AI Inc. team. All rights reserved.
+
+name: Build Custom Studio Patch
+
+on:
+  push:
+    branches:
+      - custom-connection-reasoning-effort-levels
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build frontend and verify Custom reasoning backend
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: studio/frontend/package-lock.json
+
+      - name: Install frontend dependencies
+        working-directory: studio/frontend
+        run: npm ci
+
+      - name: Run frontend tests
+        working-directory: studio/frontend
+        run: npm test
+
+      - name: Type-check frontend
+        working-directory: studio/frontend
+        run: npm run typecheck
+
+      - name: Build frontend
+        working-directory: studio/frontend
+        run: npm run build
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: studio/backend/requirements/studio.txt
+
+      - name: Install backend test dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r studio/backend/requirements/studio.txt
+          python -m pip install "pytest<9.2" pytest-asyncio pytest-xdist pytest-timeout httpx
+
+      - name: Test Custom provider reasoning config and wire payload
+        working-directory: studio/backend
+        run: python -m pytest tests/test_custom_provider_reasoning_config.py -q
+
+      - name: Write Windows apply instructions
+        shell: bash
+        run: |
+          cat > README-APPLY.txt <<'EOF'
+          Unsloth Studio Custom reasoning effort patch
+          ==============================================
+
+          Contents:
+            studio/frontend/dist/
+            studio/backend/models/providers.py
+            studio/backend/core/inference/external_provider.py
+
+          Apply on Windows:
+          1. Stop Unsloth Studio and its backend before replacing files.
+          2. Extract this artifact to a temporary folder.
+          3. Set $StudioRoot to the local Studio source/install root that contains
+             the "studio\frontend" and "studio\backend" directories. For a
+             packaged install, use the directory containing those paths.
+          4. Set $ArtifactRoot to the extracted artifact directory.
+          5. Back up the current files, then copy the patch into the matching
+             relative paths. Run the following in PowerShell:
+
+             $StudioRoot = "C:\path\to\Unsloth"
+             $ArtifactRoot = "C:\path\to\extracted\unsloth-custom-reasoning-patch"
+             $BackupRoot = Join-Path $StudioRoot ("backup-custom-reasoning-" + (Get-Date -Format "yyyyMMdd-HHmmss"))
+
+             New-Item -ItemType Directory -Force -Path (Join-Path $BackupRoot "studio\frontend") | Out-Null
+             New-Item -ItemType Directory -Force -Path (Join-Path $BackupRoot "studio\backend\models") | Out-Null
+             New-Item -ItemType Directory -Force -Path (Join-Path $BackupRoot "studio\backend\core\inference") | Out-Null
+
+             Copy-Item (Join-Path $StudioRoot "studio\frontend\dist") (Join-Path $BackupRoot "studio\frontend\dist") -Recurse
+             Copy-Item (Join-Path $StudioRoot "studio\backend\models\providers.py") (Join-Path $BackupRoot "studio\backend\models\providers.py")
+             Copy-Item (Join-Path $StudioRoot "studio\backend\core\inference\external_provider.py") (Join-Path $BackupRoot "studio\backend\core\inference\external_provider.py")
+
+             robocopy (Join-Path $ArtifactRoot "studio\frontend\dist") (Join-Path $StudioRoot "studio\frontend\dist") /MIR
+             Copy-Item (Join-Path $ArtifactRoot "studio\backend\models\providers.py") (Join-Path $StudioRoot "studio\backend\models\providers.py") -Force
+             Copy-Item (Join-Path $ArtifactRoot "studio\backend\core\inference\external_provider.py") (Join-Path $StudioRoot "studio\backend\core\inference\external_provider.py") -Force
+
+          6. Restart Unsloth Studio. Keep the backup until the updated UI and
+             Custom reasoning_effort requests have been checked.
+
+          Notes:
+          - The frontend dist is mirrored so obsolete bundle files are removed.
+          - The two Python files are replaced individually.
+          - If the install uses a different internal directory layout, map the
+            three artifact paths to the corresponding live Studio paths rather
+            than overwriting unrelated application files.
+          EOF
+
+      - name: Upload patch artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: unsloth-custom-reasoning-patch
+          path: |
+            studio/frontend/dist/
+            studio/backend/models/providers.py
+            studio/backend/core/inference/external_provider.py
+            README-APPLY.txt
+          if-no-files-found: error
+          retention-days: 14
