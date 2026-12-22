@@ -5,10 +5,11 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { buildResearchInferenceRequest } from "../src/features/chat/research-inference-request.ts";
+import type { ReasoningEffort } from "../src/features/chat/stores/chat-runtime-store.ts";
 import { readSrc } from "./helpers/kit.ts";
 
-const clamp = (effort: "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max") =>
-  effort === "xhigh" ? "high" as const : effort;
+const clamp = (effort: ReasoningEffort): ReasoningEffort =>
+  effort === "xhigh" ? "high" : effort;
 
 test("Codex research keeps provider routing and clamps generation settings", () => {
   assert.deepEqual(

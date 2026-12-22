@@ -43,6 +43,7 @@ jobs:
           tests/custom-reasoning.test.ts
           tests/external-thinking-wire.test.ts
           tests/provider-capabilities-current-models.test.ts
+          tests/research-inference-request.test.ts
 
       - name: Type-check frontend
         working-directory: studio/frontend
