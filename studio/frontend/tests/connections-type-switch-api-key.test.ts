@@ -21,3 +21,23 @@ test("switching between the two OpenCode plans keeps the API key", () => {
     /if \(!\(isOpenCodeProviderType\(providerType\) && isOpenCodeProviderType\(value\)\)\) \{\s*setApiKey\(""\);\s*\}/,
   );
 });
+
+
+test("Custom reasoning controls remain eligible for legacy rows without backend type and open Advanced settings", () => {
+  assert.match(
+    dialog,
+    /const isCustomReasoningConnection =\s*providerType === LEGACY_CUSTOM_PROVIDER_TYPE &&\s*\(!editingProviderId \|\|\s*editingBackendProviderType == null \|\|\s*editingBackendProviderType === "custom"\)/,
+  );
+  assert.match(
+    dialog,
+    /provider\.backendProviderType == null \|\|\s*provider\.backendProviderType === "custom"/,
+  );
+  assert.match(
+    dialog,
+    /setAdvancedOpen\(type === LEGACY_CUSTOM_PROVIDER_TYPE\)/,
+  );
+  assert.match(
+    dialog,
+    /setAdvancedOpen\(value === LEGACY_CUSTOM_PROVIDER_TYPE\)/,
+  );
+});

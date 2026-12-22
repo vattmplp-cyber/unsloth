@@ -618,7 +618,9 @@ export function ChatProvidersSettings({
   // Legacy OpenAI rows also appear as Custom in the UI, but must not gain this opt-in.
   const isCustomReasoningConnection =
     providerType === LEGACY_CUSTOM_PROVIDER_TYPE &&
-    (!editingProviderId || editingBackendProviderType === "custom");
+    (!editingProviderId ||
+      editingBackendProviderType == null ||
+      editingBackendProviderType === "custom");
   const showCustomReasoning =
     isCustomReasoningConnection && apiType === "chat_completions";
   const selectedReasoningEffortLevels: readonly string[] =
@@ -681,6 +683,7 @@ export function ChatProvidersSettings({
     checkedKeyRef.current = "";
     setFormCheck(null);
     setProviderType(value);
+    setAdvancedOpen(value === LEGACY_CUSTOM_PROVIDER_TYPE);
     setReasoningConfig(null);
     setAvailableModels([]);
     setSelectedModelIds([]);
@@ -1108,6 +1111,7 @@ export function ChatProvidersSettings({
       setProviderType(presetType);
       setCustomProviderName(customProviderDisplayName(presetType));
     }
+    setAdvancedOpen(type === LEGACY_CUSTOM_PROVIDER_TYPE);
     setBaseUrlDraft(customProviderDefaultBaseUrl(type));
     const entry = type ? registryByType.get(type) : null;
     if (entry) seedModels(entry);
@@ -2077,7 +2081,10 @@ export function ChatProvidersSettings({
     setFormCheck(null);
     // Folded settings that are in use must not hide behind the fold.
     setAdvancedOpen(
-      provider.maxOutputTokens != null ||
+      (provider.providerType === LEGACY_CUSTOM_PROVIDER_TYPE &&
+        (provider.backendProviderType == null ||
+          provider.backendProviderType === "custom")) ||
+        provider.maxOutputTokens != null ||
         provider.firstTokenTimeoutMinutes != null ||
         Object.keys(provider.extraHeaders ?? {}).length > 0 ||
         provider.reasoningConfig?.enabled === true ||
@@ -2092,7 +2099,8 @@ export function ChatProvidersSettings({
     );
     setReasoningConfig(
       provider.providerType === LEGACY_CUSTOM_PROVIDER_TYPE &&
-      provider.backendProviderType === "custom" &&
+      (provider.backendProviderType == null ||
+        provider.backendProviderType === "custom") &&
       !provider.decisionsOnly &&
       (provider.apiType ?? "chat_completions") === "chat_completions"
         ? (normalizeCustomReasoningConfig(provider.reasoningConfig) ?? null)

@@ -40,6 +40,7 @@ jobs:
           tests/custom-provider-api-type.test.ts
           tests/legacy-custom-provider-api-type.test.ts
           tests/custom-reasoning-capabilities.test.ts
+          tests/connections-type-switch-api-key.test.ts
           tests/custom-reasoning.test.ts
           tests/external-thinking-wire.test.ts
           tests/provider-capabilities-current-models.test.ts
