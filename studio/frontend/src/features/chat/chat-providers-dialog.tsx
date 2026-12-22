@@ -2918,6 +2918,7 @@ export function ChatProvidersSettings({
                 ) : null}
               </>
             ) : null}
+            </>
           ) : null}
           {showCustomReasoning ? (
             <div className="flex items-start justify-between gap-4 py-3">
