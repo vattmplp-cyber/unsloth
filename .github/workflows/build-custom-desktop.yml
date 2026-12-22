@@ -1,0 +1,213 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Copyright 2026-present the Unsloth AI Inc. team. All rights reserved.
+
+name: Custom Windows Desktop Build
+
+on:
+  # Keep this branch-only push trigger so the first build can run without copying
+  # the workflow to the repository's default branch.
+  push:
+    branches:
+      - custom-connection-reasoning-effort-levels
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: custom-windows-desktop-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/custom-connection-reasoning-effort-levels'
+    name: Build unsigned Windows x64 Desktop
+    runs-on: windows-latest
+    timeout-minutes: 90
+
+    steps:
+      - name: Checkout exact triggering commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+
+      - name: Setup Python for lockfile audit
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+
+      # Run before either npm ci, matching the desktop release and native CI jobs.
+      - name: Lockfile supply-chain audit
+        run: python scripts/lockfile_supply_chain_audit.py
+
+      - name: Install pinned Tauri CLI
+        run: npm ci --prefix studio --no-fund --no-audit
+
+      - name: Verify pinned Tauri CLI
+        shell: pwsh
+        run: |
+          $actual = (& npx --prefix studio tauri --version | Out-String).Trim()
+          if ($LASTEXITCODE -ne 0 -or $actual -ne 'tauri-cli 2.10.1') {
+            throw "Expected tauri-cli 2.10.1, got '$actual'"
+          }
+          Write-Host $actual
+
+      - name: Install frontend dependencies
+        working-directory: studio/frontend
+        run: npm ci --no-fund --no-audit
+
+      - name: Install Rust stable (MSVC x64 default target)
+        uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8 # stable @ 2026-03-27
+
+      # Use a unique SemVer for each run. This is patched only in the runner's
+      # checkout, not committed. It also advances the WebView cache stamp.
+      - name: Set custom Desktop and backend versions
+        shell: pwsh
+        env:
+          APP_VERSION: 2026.12.22-ci.${{ github.run_number }}
+        run: |
+          @'
+          import json
+          import os
+          import pathlib
+          import re
+          import sys
+
+          app_version = os.environ["APP_VERSION"]
+          cargo_toml = pathlib.Path("studio/src-tauri/Cargo.toml")
+          lines = cargo_toml.read_text(encoding="utf-8").splitlines(keepends=True)
+          in_package = False
+          patched = False
+          for index, line in enumerate(lines):
+              stripped = line.strip()
+              if stripped == "[package]":
+                  in_package = True
+                  continue
+              if stripped.startswith("[") and stripped.endswith("]"):
+                  in_package = False
+              if in_package and re.fullmatch(r'version\s*=\s*"[^"]+"', stripped):
+                  lines[index] = f'version = "{app_version}"\\n'
+                  patched = True
+                  break
+          if not patched:
+              sys.exit("Could not patch [package] version in studio/src-tauri/Cargo.toml")
+          cargo_toml.write_text("".join(lines), encoding="utf-8")
+
+          cargo_lock = pathlib.Path("studio/src-tauri/Cargo.lock")
+          lock_text = cargo_lock.read_text(encoding="utf-8")
+          lock_text, count = re.subn(
+              r'(?m)(^\\[\\[package\\]\\]\\nname = "unsloth-studio"\\nversion = ")[^"]+(")',
+              lambda match: f"{match.group(1)}{app_version}{match.group(2)}",
+              lock_text,
+          )
+          if count != 1:
+              sys.exit(f"Could not patch unsloth-studio in Cargo.lock (matches={count})")
+          cargo_lock.write_text(lock_text, encoding="utf-8")
+
+          metadata = pathlib.Path(os.environ["RUNNER_TEMP"]) / "cargo-metadata.json"
+          import subprocess
+          with metadata.open("w", encoding="utf-8") as output:
+              subprocess.run(
+                  ["cargo", "metadata", "--locked", "--no-deps", "--format-version", "1"],
+                  check=True,
+                  stdout=output,
+              )
+          packages = json.loads(metadata.read_text(encoding="utf-8"))["packages"]
+          versions = [p["version"] for p in packages if p["name"] == "unsloth-studio"]
+          if versions != [app_version]:
+              sys.exit(f"Cargo metadata version mismatch: expected {app_version}, got {versions}")
+          print(f"Building Desktop version {app_version}")
+          '@ | python -
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      # NSIS and WebView2 downloads are hash/signature checked and retried.
+      - name: Prefetch Tauri Windows bundler tools
+        shell: pwsh
+        run: .github/scripts/prefetch-tauri-windows-tools.ps1
+
+      - name: Build release executable and unsigned NSIS installer
+        shell: pwsh
+        env:
+          # Match the current Desktop minimum; the Cargo app version is independent.
+          UNSLOTH_DESKTOP_BACKEND_VERSION: '2026.8.4'
+          TAURI_SIGNING_PRIVATE_KEY: ''
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ''
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $configPath = Join-Path $env:RUNNER_TEMP 'tauri-build-only.conf.json'
+          @'
+          {
+            "bundle": {
+              "createUpdaterArtifacts": false,
+              "windows": {
+                "signCommand": null
+              }
+            }
+          }
+          '@ | Set-Content -Path $configPath -Encoding utf8
+
+          # --config uses JSON Merge Patch: null removes the signing command from
+          # tauri.windows.conf.json; updater artifacts and signing are build-only disabled.
+          npx --prefix studio tauri build --bundles nsis --config "$configPath" --verbose
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Verify outputs and write README-DESKTOP.txt
+        shell: pwsh
+        env:
+          APP_VERSION: 2026.12.22-ci.${{ github.run_number }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $releaseDir = Join-Path $env:GITHUB_WORKSPACE 'studio/src-tauri/target/release'
+          $app = Join-Path $releaseDir 'unsloth-studio.exe'
+          $nsisDir = Join-Path $releaseDir 'bundle/nsis'
+          if (-not (Test-Path -LiteralPath $app -PathType Leaf)) {
+            throw "Missing release executable: $app"
+          }
+          $installers = @(Get-ChildItem -LiteralPath $nsisDir -Filter '*.exe' -File -ErrorAction Stop)
+          if ($installers.Count -lt 1) {
+            throw "No NSIS installer found in $nsisDir"
+          }
+
+          $readme = @"
+          CUSTOM WINDOWS DESKTOP BUILD
+          Version: $env:APP_VERSION
+          Commit: $env:GITHUB_SHA
+          Architecture: Windows x64
+          Signing: unsigned (no production Authenticode signing; no updater signature artifacts)
+
+          RECOMMENDED UPDATE
+          1. Exit Unsloth completely, including its system-tray process.
+          2. Prefer running the .exe installer from bundle\nsis over the existing current-user install.
+             Do not uninstall the existing app first.
+          3. If replacing the executable manually, back up the existing unsloth-studio.exe first,
+             then copy this build into the same folder. Keep the existing resources folder intact.
+          4. Do not delete AppData or the Studio home folder. In particular, keep:
+             %APPDATA%\ai.unsloth.studio
+             %LOCALAPPDATA%\ai.unsloth.studio
+             %USERPROFILE%\.unsloth\studio
+             and any custom Studio home selected in Desktop.
+          5. The version change clears only WebView Cache, Code Cache, GPUCache and Service Worker
+             caches on first launch. It does not erase chat history, settings or the Studio backend.
+
+          NOTE
+          This build is unsigned. Windows SmartScreen or security software may show a warning.
+          "@
+          Set-Content -LiteralPath (Join-Path $releaseDir 'README-DESKTOP.txt') -Value $readme -Encoding utf8
+
+      - name: Upload Desktop build artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: custom-windows-desktop-${{ github.run_number }}
+          path: |
+            studio/src-tauri/target/release/unsloth-studio.exe
+            studio/src-tauri/target/release/README-DESKTOP.txt
+            studio/src-tauri/target/release/bundle/nsis/*.exe
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 30
