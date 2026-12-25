@@ -16,6 +16,8 @@ export type HeaderContextUsageSnapshot = {
   modelId?: string;
   reasoningKey?: string;
   estimated?: boolean;
+  exact?: boolean;
+  compactions?: number;
 };
 
 /** Carries the visible draft's last snapshot into the remote thread created for its first turn. */
@@ -24,7 +26,11 @@ export function carryDraftContextUsageToThread(
   threadId: string,
   draftUsage: HeaderContextUsageSnapshot | null | undefined,
 ): Record<string, HeaderContextUsageSnapshot> {
-  if (!draftUsage || byThreadId[threadId]) return byThreadId;
+  if (!draftUsage) return byThreadId;
+  const existing = byThreadId[threadId];
+  const draftIsExact = draftUsage.exact === true || draftUsage.estimated !== true;
+  const existingIsExact = existing?.exact === true || existing?.estimated !== true;
+  if (existing && existingIsExact && !draftIsExact) return byThreadId;
   return { ...byThreadId, [threadId]: draftUsage };
 }
 
@@ -59,10 +65,11 @@ export function selectHeaderContextUsage(
   state: HeaderContextUsageState,
   threadKey: string,
 ): HeaderContextUsageSnapshot | null {
-  if (threadKey === "__default") return state.contextUsage;
   return (
     state.contextUsageByThreadId[threadKey] ??
-    (state.activeThreadId === threadKey ? state.contextUsage : null)
+    (threadKey === "__default" || state.activeThreadId === threadKey
+      ? state.contextUsage
+      : null)
   );
 }
 
@@ -140,10 +147,9 @@ export function liveContextUsage(
   const base = Math.max(0, Number.isFinite(baseUsed) ? baseUsed : 0);
   const reported = live?.contextUsage;
   if (reported && !live?.compacting && !live?.settled) {
-    const exactCompacted =
-      reported.source === "provider_usage" && reported.compacted === true;
-    const used = exactCompacted ? reported.used : Math.max(base, reported.used);
-    const promptTokens = exactCompacted
+    const compactedCheckpoint = reported.compacted === true;
+    const used = compactedCheckpoint ? reported.used : Math.max(base, reported.used);
+    const promptTokens = compactedCheckpoint
       ? reported.promptTokens
       : Math.max(base, reported.promptTokens);
     return {
@@ -153,7 +159,7 @@ export function liveContextUsage(
       cached: 0,
       estimated:
         reported.source === "estimated" ||
-        (!exactCompacted && used !== reported.used),
+        (!compactedCheckpoint && used !== reported.used),
       turnIndex: reported.turnIndex,
     };
   }
