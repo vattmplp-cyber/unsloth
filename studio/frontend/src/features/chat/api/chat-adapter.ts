@@ -7482,7 +7482,8 @@ export function createOpenAIStreamAdapter(
         // must retain the current estimate rather than resurrecting the prior turn.
         lastProviderTurnContextUsage = null;
         lastPersistedTurnContextUsage = null;
-        if (reported.compacted === true) contextCompactionPending = false;
+        const compactedCheckpoint = reported.compacted === true;
+        if (compactedCheckpoint) contextCompactionPending = false;
         if (reported.used <= 0) return;
 
         const exactProviderUsage = reported.source === "provider_usage";
@@ -7515,12 +7516,16 @@ export function createOpenAIStreamAdapter(
         const lastDisplayedEstimate =
           liveContextPromptTokens +
           Math.max(liveContextCompletionTokens, liveContextDecodeTokens);
-        const promptTokens = Math.max(liveContextPromptTokens, reported.promptTokens);
-        const used = Math.max(
-          lastDisplayedEstimate,
-          reported.used,
-          promptTokens + reported.completionTokens,
-        );
+        const promptTokens = compactedCheckpoint
+          ? reported.promptTokens
+          : Math.max(liveContextPromptTokens, reported.promptTokens);
+        const used = compactedCheckpoint
+          ? Math.max(reported.used, promptTokens + reported.completionTokens)
+          : Math.max(
+              lastDisplayedEstimate,
+              reported.used,
+              promptTokens + reported.completionTokens,
+            );
         if (used <= 0) return;
         const effectivePromptTokens = Math.max(
           promptTokens,
