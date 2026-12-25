@@ -1968,16 +1968,13 @@ async def _stream_with_studio_tools(
             # Emit one snapshot after the provider turn finishes, using its final usage values.
             prompt_tokens = _usage_int(turn.usage or {}, "prompt_tokens")
             completion_tokens = _usage_int(turn.usage or {}, "completion_tokens")
-            compacted = False
+            compacted = context_compaction_pending
             if prompt_tokens > 0:
                 source = "provider_usage"
                 if prompt_tokens < last_known_context_used and not context_compaction_pending:
                     # A smaller turn-local prompt is not allowed to erase carried history.
                     prompt_tokens = last_known_context_used
                     source = "estimated"
-                elif context_compaction_pending:
-                    compacted = True
-                    context_compaction_pending = False
             else:
                 source = "estimated"
                 fitted_messages = getattr(transport, "sent_messages", None)
@@ -2010,12 +2007,16 @@ async def _stream_with_studio_tools(
                     [assistant_message], dense_ascii = True
                 )
                 # A completion-only provider report is still useful; pair it with the carried
-                # fitted-prompt base instead of exposing it as the whole context.
+                # fitted-prompt base instead of exposing it as the whole context. Compaction is
+                # the exception: its fitted prompt is the new base and must be allowed to shrink.
                 if completion_tokens <= 0:
                     completion_tokens = estimated_completion_tokens
-                prompt_tokens = max(last_known_context_used, prompt_tokens)
+                if not context_compaction_pending:
+                    prompt_tokens = max(last_known_context_used, prompt_tokens)
 
             context_used = prompt_tokens + completion_tokens
+            if compacted:
+                context_compaction_pending = False
             if context_used > 0:
                 yield _context_usage_line(
                     prompt_tokens,
