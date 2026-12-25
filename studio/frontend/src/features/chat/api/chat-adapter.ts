@@ -6668,6 +6668,11 @@ export function createOpenAIStreamAdapter(
         completionTokens: number;
         used: number;
       } | null = null;
+      let hasKnownContextUsage = Boolean(
+        storedThreadUsage && storedContextBase > 0 && !storedThreadUsage.estimated,
+      );
+      let contextCompactionPending = false;
+      let sawTurnContextUsage = false;
       let lastLiveContextPublishAt = 0;
       const publishLiveContextEstimate = (
         text: string,
@@ -7385,6 +7390,7 @@ export function createOpenAIStreamAdapter(
           modelId: params.checkpoint,
           ...(contextReasoningKey ? { reasoningKey: contextReasoningKey } : {}),
         };
+        hasKnownContextUsage = true;
         liveContextPromptTokens =
           usage.contextTokens ?? usage.totalTokens;
         liveContextCompletionTokens = 0;
@@ -7405,6 +7411,67 @@ export function createOpenAIStreamAdapter(
         ) {
           store.setContextUsage(usage);
         }
+      };
+      const publishTurnContextUsage = (reported: {
+        promptTokens: number;
+        completionTokens: number;
+        used: number;
+        source: "provider_usage" | "estimated";
+        compacted?: boolean;
+      }): void => {
+        sawTurnContextUsage = true;
+        // Every turn supersedes the previous turn's provider snapshot. If this turn
+        // is estimated or rejected as a smaller un-compacted count, final metadata
+        // must retain the current estimate rather than resurrecting the prior turn.
+        lastProviderTurnContextUsage = null;
+        if (reported.used <= 0) return;
+
+        const exactProviderUsage = reported.source === "provider_usage";
+        const mayReplaceWithSmallerCount =
+          reported.compacted === true || contextCompactionPending || !hasKnownContextUsage;
+        const lastDisplayedEstimate =
+          liveContextPromptTokens + liveContextCompletionTokens;
+        if (
+          exactProviderUsage &&
+          (reported.used >= lastDisplayedEstimate || mayReplaceWithSmallerCount)
+        ) {
+          lastProviderTurnContextUsage = {
+            promptTokens: reported.promptTokens,
+            completionTokens: reported.completionTokens,
+            used: reported.used,
+          };
+          contextCompactionPending = false;
+          publishContextUsage({
+            promptTokens: reported.promptTokens,
+            completionTokens: reported.completionTokens,
+            totalTokens: reported.used,
+            contextTokens: reported.used,
+            cachedTokens: 0,
+            cacheWriteTokens: 0,
+          });
+          return;
+        }
+        if (exactProviderUsage) {
+          // Without compaction, a smaller turn-local count cannot erase known conversation usage.
+          return;
+        }
+
+        const promptTokens = Math.max(liveContextPromptTokens, reported.promptTokens);
+        const used = Math.max(
+          lastDisplayedEstimate,
+          reported.used,
+          promptTokens + reported.completionTokens,
+        );
+        if (used <= 0) return;
+        publishContextUsage({
+          promptTokens: Math.max(promptTokens, used - reported.completionTokens),
+          completionTokens: Math.max(0, used - Math.max(promptTokens, used - reported.completionTokens)),
+          totalTokens: used,
+          contextTokens: used,
+          cachedTokens: 0,
+          cacheWriteTokens: 0,
+          estimated: true,
+        });
       };
       // llama.cpp output count, including reasoning.
       let windowCount: number | null = null;
@@ -8424,17 +8491,12 @@ export function createOpenAIStreamAdapter(
                   typeof completion_tokens === "number" &&
                   typeof context_tokens === "number"
                 ) {
-                  lastProviderTurnContextUsage = {
+                  publishTurnContextUsage({
                     promptTokens: prompt_tokens,
                     completionTokens: completion_tokens,
                     used: context_tokens,
-                  };
-                  publishContextUsage({
-                    promptTokens: prompt_tokens,
-                    completionTokens: completion_tokens,
-                    totalTokens: context_tokens,
-                    contextTokens: context_tokens,
-                    cachedTokens: typeof cached_tokens === "number" ? cached_tokens : 0,
+                    source: "provider_usage",
+                    compacted: contextCompactionPending,
                   });
                 }
                 continue;
@@ -8451,24 +8513,12 @@ export function createOpenAIStreamAdapter(
                 } else if (update?.phase === "decode") {
                   runtime.setLiveDecode(liveThreadKey(serverCancel), update.decode);
                 } else if (update?.phase === "context_usage") {
-                  // This is the exact latest provider turn, not the cumulative usage footer.
-                  lastProviderTurnContextUsage = {
-                    promptTokens: update.contextUsage.promptTokens,
-                    completionTokens: update.contextUsage.completionTokens,
-                    used: update.contextUsage.used,
-                  };
-                  // Promote the per-provider-turn snapshot into the same keyed store used after reload.
-                  publishContextUsage({
-                    promptTokens: update.contextUsage.promptTokens,
-                    completionTokens: update.contextUsage.completionTokens,
-                    totalTokens: update.contextUsage.used,
-                    contextTokens: update.contextUsage.used,
-                    cachedTokens: 0,
-                    cacheWriteTokens: 0,
-                  });
+                  publishTurnContextUsage(update.contextUsage);
                 } else if (update?.phase === "compacting") {
+                  contextCompactionPending = true;
                   runtime.setLiveCompacting(liveThreadKey(serverCancel), true);
                 } else if (update?.phase === "compaction_failed") {
+                  contextCompactionPending = false;
                   runtime.setLiveCompacting(liveThreadKey(serverCancel), false);
                   compactionFailure = update.reason;
                 }
@@ -9863,6 +9913,36 @@ export function createOpenAIStreamAdapter(
           meta?.usage?.cache_read_input_tokens ??
           0;
         const cacheWriteTokens = usageCacheWriteTokens(meta?.usage);
+        const metaContextUsage =
+          meta?.usage &&
+          typeof meta.usage.prompt_tokens === "number" &&
+          typeof meta.usage.completion_tokens === "number" &&
+          typeof meta.usage.total_tokens === "number"
+            ? (() => {
+                const allowExactReset = contextCompactionPending || !hasKnownContextUsage;
+                const promptTokens = allowExactReset
+                  ? meta.usage.prompt_tokens
+                  : Math.max(liveContextPromptTokens, meta.usage.prompt_tokens);
+                const completionTokens = Math.max(0, meta.usage.completion_tokens);
+                const totalTokens = Math.max(
+                  promptTokens + completionTokens,
+                  typeof meta.usage.context_tokens === "number"
+                    ? meta.usage.context_tokens
+                    : meta.usage.total_tokens,
+                );
+                return {
+                  promptTokens,
+                  completionTokens,
+                  totalTokens,
+                  contextTokens: totalTokens,
+                  cachedTokens,
+                  cacheWriteTokens,
+                  ...(!allowExactReset && promptTokens !== meta.usage.prompt_tokens
+                    ? { estimated: true }
+                    : {}),
+                };
+              })()
+            : null;
 
         if (lastProviderTurnContextUsage) {
           publishContextUsage({
@@ -9873,22 +9953,8 @@ export function createOpenAIStreamAdapter(
             cachedTokens,
             cacheWriteTokens,
           });
-        } else if (
-          meta?.usage &&
-          typeof meta.usage.prompt_tokens === "number" &&
-          typeof meta.usage.completion_tokens === "number" &&
-          typeof meta.usage.total_tokens === "number"
-        ) {
-          publishContextUsage({
-            promptTokens: meta.usage.prompt_tokens,
-            completionTokens: meta.usage.completion_tokens,
-            totalTokens: meta.usage.total_tokens,
-            ...(typeof meta.usage.context_tokens === "number"
-              ? { contextTokens: meta.usage.context_tokens }
-              : {}),
-            cachedTokens,
-            cacheWriteTokens,
-          });
+        } else if (!sawTurnContextUsage && metaContextUsage) {
+          publishContextUsage(metaContextUsage);
         } else if (liveContextPromptTokens > 0 || liveContextCompletionTokens > 0) {
           // Keep a clearly marked fallback in the durable thread store when usage is unavailable.
           const estimatedUsed = liveContextPromptTokens + liveContextCompletionTokens;
@@ -10069,16 +10135,9 @@ export function createOpenAIStreamAdapter(
                 { id: "", role: "assistant", content: finalContent },
               ]),
             }
-          : meta?.usage
+          : !sawTurnContextUsage && metaContextUsage
             ? {
-                promptTokens: meta.usage.prompt_tokens,
-                completionTokens: meta.usage.completion_tokens,
-                totalTokens: meta.usage.total_tokens,
-                ...(typeof meta.usage.context_tokens === "number"
-                  ? { contextTokens: meta.usage.context_tokens }
-                  : {}),
-                cachedTokens,
-                cacheWriteTokens,
+                ...metaContextUsage,
                 modelId: params.checkpoint,
                 ...(contextReasoningKey ? { reasoningKey: contextReasoningKey } : {}),
                 ...contextUsageMarkers([

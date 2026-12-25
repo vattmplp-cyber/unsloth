@@ -2503,3 +2503,82 @@ def test_tool_loop_emits_estimated_last_turn_context_without_provider_usage(exec
     assert context[0]["context_used_tokens"] == (
         context[0]["last_prompt_tokens"] + context[0]["last_completion_tokens"]
     )
+
+
+def test_tool_loop_emits_only_final_usage_and_never_drops_between_provider_turns(executed):
+    transport = FakeTransport(
+        [
+            [
+                _sse({"tool_calls": [_call_delta(0, "call_1", "web_search", '{"query":"first"}')]}),
+                _sse(finish = "tool_calls"),
+                _usage_only(5_000, 0),
+                _DONE,
+            ],
+            [
+                _sse({"tool_calls": [_call_delta(0, "call_2", "web_search", '{"query":"second"}')]}),
+                _sse(finish = "tool_calls"),
+                _usage_only(0, 0),
+                _usage_only(395, 0),
+                _usage_only(7_000, 0),
+                _usage_only(10_000, 0),
+                _DONE,
+            ],
+            [
+                _sse({"content": "Finished."}),
+                _sse(finish = "stop"),
+                _usage_only(0, 0),
+                _usage_only(18_000, 0),
+                _DONE,
+            ],
+        ],
+        heals = False,
+    )
+    lines = _run(transport)
+    context = [
+        event for event in _events(lines, "generation_progress")
+        if event.get("phase") == "context_usage"
+    ]
+
+    assert [
+        (event["last_prompt_tokens"], event["last_completion_tokens"], event["context_used_tokens"])
+        for event in context
+    ] == [
+        (5_000, 0, 5_000),
+        (10_000, 0, 10_000),
+        (18_000, 0, 18_000),
+    ]
+    assert [event["turn_index"] for event in context] == [1, 2, 3]
+    assert all(event["source"] == "provider_usage" for event in context)
+    assert all(event["context_used_tokens"] not in (0, 395) for event in context)
+
+
+def test_provider_usage_can_drop_only_on_the_turn_after_provider_compaction(executed):
+    transport = FakeTransport(
+        [
+            [
+                _sse({}, _toolEvent = {
+                    "type": "compaction_block",
+                    "encrypted_content": "opaque-compacted-context",
+                }),
+                _sse({"tool_calls": [_call_delta(0, "call_1", "web_search", '{"query":"after compact"}')]}),
+                _sse(finish = "tool_calls"),
+                _usage_only(18_000, 0),
+                _DONE,
+            ],
+            [
+                _sse({"content": "Finished after compaction."}),
+                _sse(finish = "stop"),
+                _usage_only(5_000, 0),
+                _DONE,
+            ],
+        ],
+        heals = False,
+    )
+    lines = _run(transport)
+    context = [
+        event for event in _events(lines, "generation_progress")
+        if event.get("phase") == "context_usage"
+    ]
+
+    assert [event["context_used_tokens"] for event in context] == [18_000, 5_000]
+    assert [event["compacted"] for event in context] == [False, True]

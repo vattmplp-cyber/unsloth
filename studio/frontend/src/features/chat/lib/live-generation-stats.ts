@@ -102,38 +102,47 @@ export type LiveContextUsage = {
   turnIndex?: number;
 };
 
-/** Null when the stream has not said, so the meter keeps the last settled count. */
+/** Null when there is no live sample; smaller turn-local counts never erase the durable base. */
 export function liveContextUsage(
   live: LiveGenerationProgress | undefined,
+  baseUsed = 0,
 ): LiveContextUsage | null {
+  const base = Math.max(0, Number.isFinite(baseUsed) ? baseUsed : 0);
   const reported = live?.contextUsage;
   if (reported && !live?.compacting && !live?.settled) {
+    const exactCompacted =
+      reported.source === "provider_usage" && reported.compacted === true;
+    const used = exactCompacted ? reported.used : Math.max(base, reported.used);
+    const promptTokens = exactCompacted
+      ? reported.promptTokens
+      : Math.max(base, reported.promptTokens);
     return {
-      used: reported.used,
-      promptTokens: reported.promptTokens,
-      completionTokens: reported.completionTokens,
+      used,
+      promptTokens,
+      completionTokens: Math.max(0, used - promptTokens),
       cached: 0,
-      estimated: reported.source === "estimated",
+      estimated:
+        reported.source === "estimated" ||
+        (!exactCompacted && used !== reported.used),
       turnIndex: reported.turnIndex,
     };
   }
+
   const prefill = live?.prefill;
   if (!prefill || live?.compacting || live?.settled) return null;
   const cached = prefill.cached ?? 0;
   const decode = live.decode;
-  if (decode) {
-    if (!prefill.total) return null;
-    return {
-      used: prefill.total + decode.tokens,
-      promptTokens: prefill.total,
-      completionTokens: decode.tokens,
-      cached,
-    };
-  }
+  // processed is turn-local. A new provider turn can restart at zero while
+  // the conversation is still present, so it can only raise the durable base.
+  const knownPromptTokens = decode
+    ? (prefill.total ?? prefill.processed)
+    : prefill.processed;
+  const promptTokens = Math.max(base, knownPromptTokens);
+  const completionTokens = decode?.tokens ?? 0;
   return {
-    used: prefill.processed,
-    promptTokens: prefill.processed,
-    completionTokens: 0,
+    used: promptTokens + completionTokens,
+    promptTokens,
+    completionTokens,
     cached,
   };
 }

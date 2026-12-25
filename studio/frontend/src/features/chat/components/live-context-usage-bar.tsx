@@ -25,7 +25,13 @@ export const LiveContextUsageBar: FC<BarProps & { liveThreadKey: string }> = ({
   );
   // The header meter is always live; the settled/realtime preference controls optional decode stats elsewhere.
   const live = useThrottledLiveGeneration(liveThreadKey);
-  const liveUsage = liveContextUsage(live);
+  const committedUsed =
+    committed?.recountedTokens ??
+    committed?.contextTokens ??
+    committed?.totalTokens ??
+    props.used ??
+    0;
+  const liveUsage = liveContextUsage(live, committedUsed);
 
   if (liveUsage) {
     return (

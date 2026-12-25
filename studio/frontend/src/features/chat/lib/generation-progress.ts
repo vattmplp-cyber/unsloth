@@ -96,6 +96,7 @@ export function readGenerationProgress(
         completionTokens,
         turnIndex,
         source: f.source,
+        ...(f.compacted === true ? { compacted: true } : {}),
       },
     };
   }

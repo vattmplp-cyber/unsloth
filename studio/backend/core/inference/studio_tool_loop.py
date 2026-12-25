@@ -1308,7 +1308,14 @@ def _pass_context_tokens(usage: dict[str, Any]) -> int:
     return max(parts, _usage_int(usage, "total_tokens"))
 
 
-def _context_usage_line(prompt_tokens: int, completion_tokens: int, turn_index: int, source: str) -> str:
+def _context_usage_line(
+    prompt_tokens: int,
+    completion_tokens: int,
+    turn_index: int,
+    source: str,
+    *,
+    compacted: bool = False,
+) -> str:
     prompt = max(0, prompt_tokens)
     completion = max(0, completion_tokens)
     return _sse(
@@ -1320,6 +1327,7 @@ def _context_usage_line(prompt_tokens: int, completion_tokens: int, turn_index: 
             "context_used_tokens": prompt + completion,
             "turn_index": turn_index,
             "source": source,
+            "compacted": compacted,
         }
     )
 
@@ -1701,6 +1709,10 @@ async def _stream_with_studio_tools(
     last_reprompt_text = ""
     thought_nudged = False
     provider_turns = 0
+    # Tool turns normally carry the fitted conversation forward. Keep its last known
+    # count so incomplete/zero usage reports cannot replace it with turn-local output.
+    last_known_context_used = 0
+    context_compaction_pending = False
     used_call_ids: set[str] = _replayed_call_ids(conversation)
     # The client keeps one card list across rounds, so numbering carries over.
     painted_card_ids: set[str] = set()
@@ -1728,7 +1740,6 @@ async def _stream_with_studio_tools(
         held_final: str | None = None
         provider_error_line: str | None = None
         provider_error: Any = None
-        context_usage_emitted = False
 
         # External APIs cannot separate decoding schemas from the prompt's tools.
         active_tools = controller.active_tools(include_deferred = True)
@@ -1795,15 +1806,6 @@ async def _stream_with_studio_tools(
                     provider_error_line = line
                     provider_error = error
                     break
-                if "usage" in payload and _usage_int(turn.usage or {}, "prompt_tokens") > 0:
-                    # Last provider turn only, separate from the cumulative tool-loop usage.
-                    yield _context_usage_line(
-                        _usage_int(turn.usage or {}, "prompt_tokens"),
-                        _usage_int(turn.usage or {}, "completion_tokens"),
-                        provider_turns,
-                        "provider_usage",
-                    )
-                    context_usage_emitted = True
                 if "usage" in payload:
                     if _is_usage_only(payload):
                         # Usage is withheld and sent as one sum at loop end, so multi-turn answers avoid partial counts.
@@ -1961,22 +1963,37 @@ async def _stream_with_studio_tools(
                 turn.usage if provider_error_line is None else None,
                 estimated_prompt_tokens=estimated_prompt_tokens,
             )
-        if not context_usage_emitted and provider_error_line is None:
+        if provider_error_line is None:
+            # Usage chunks can be provisional (including prompt_tokens=0 or a turn-local partial).
+            # Emit one snapshot after the provider turn finishes, using its final usage values.
             prompt_tokens = _usage_int(turn.usage or {}, "prompt_tokens")
             completion_tokens = _usage_int(turn.usage or {}, "completion_tokens")
-            source = "provider_usage" if prompt_tokens > 0 else "estimated"
-            if prompt_tokens <= 0:
+            compacted = False
+            if prompt_tokens > 0:
+                source = "provider_usage"
+                if prompt_tokens < last_known_context_used and not context_compaction_pending:
+                    # A smaller turn-local prompt is not allowed to erase carried history.
+                    prompt_tokens = last_known_context_used
+                    source = "estimated"
+                elif context_compaction_pending:
+                    compacted = True
+                    context_compaction_pending = False
+            else:
+                source = "estimated"
+                fitted_messages = getattr(transport, "sent_messages", None)
+                if not isinstance(fitted_messages, list):
+                    fitted_messages = sent_messages
                 try:
                     prompt_tokens = (
-                        max(0, int(run.estimate_context_tokens(sent_messages)))
+                        max(0, int(run.estimate_context_tokens(fitted_messages)))
                         if run.estimate_context_tokens is not None
                         else estimate_messages_tokens_conservative(
-                            messages_without_unpriced_media(sent_messages), dense_ascii = True
+                            messages_without_unpriced_media(fitted_messages), dense_ascii = True
                         )
                     )
                 except Exception:  # noqa: BLE001 -- display-only estimate must not fail a chat
                     prompt_tokens = estimate_messages_tokens_conservative(
-                        messages_without_unpriced_media(sent_messages), dense_ascii = True
+                        messages_without_unpriced_media(fitted_messages), dense_ascii = True
                     )
                 assistant_message: dict[str, Any] = {
                     "role": "assistant",
@@ -1992,7 +2009,20 @@ async def _stream_with_studio_tools(
                 completion_tokens = estimate_messages_tokens_conservative(
                     [assistant_message], dense_ascii = True
                 )
-            yield _context_usage_line(prompt_tokens, completion_tokens, provider_turns, source)
+                prompt_tokens = max(last_known_context_used, prompt_tokens)
+
+            context_used = prompt_tokens + completion_tokens
+            if context_used > 0:
+                yield _context_usage_line(
+                    prompt_tokens,
+                    completion_tokens,
+                    provider_turns,
+                    source,
+                    compacted=compacted,
+                )
+                last_known_context_used = (
+                    context_used if compacted else max(last_known_context_used, context_used)
+                )
         if turn.usage is not None:
             parts = _usage_int(turn.usage, "prompt_tokens") + _usage_int(
                 turn.usage, "completion_tokens"
@@ -2060,6 +2090,8 @@ async def _stream_with_studio_tools(
             ]
             # The partial this run resumed is inside the compaction now, and merging over the item would discard it.
             resumes_partial = False
+            # Only the next exact provider_usage snapshot may lower the meter.
+            context_compaction_pending = True
 
         # stop is exempt: llama.cpp, vLLM finish valid calls with it; refusing disables them.
         truncated = not provider_failed and turn.finish_reason in ("length", "content_filter")

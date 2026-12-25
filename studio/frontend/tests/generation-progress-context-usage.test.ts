@@ -151,3 +151,134 @@ test("estimated streamed text updates the live meter independently of the settle
     turnIndex: 0,
   });
 });
+
+
+test("context usage stays monotonic across provider turns and prefill resets", () => {
+  const prefill = (processed: number, total: number | null = null) => ({
+    processed,
+    total,
+    cached: 0,
+    tokPerS: null,
+    elapsedMs: 0,
+    fit: null,
+  });
+  const steps = [
+    liveContextUsage(
+      { prefill: prefill(0), prefillShown: false, decode: null },
+      5_000,
+    )?.used,
+    liveContextUsage(
+      {
+        prefill: prefill(395),
+        prefillShown: false,
+        decode: { tokens: 395, tokPerS: null, draftN: null, draftAccepted: null },
+      },
+      5_000,
+    )?.used,
+    liveContextUsage(
+      {
+        prefill: null,
+        prefillShown: false,
+        decode: null,
+        contextUsage: {
+          used: 7_000,
+          promptTokens: 6_500,
+          completionTokens: 500,
+          turnIndex: 2,
+          source: "estimated" as const,
+        },
+      },
+      5_000,
+    )?.used,
+    liveContextUsage(
+      {
+        prefill: null,
+        prefillShown: false,
+        decode: null,
+        contextUsage: {
+          used: 10_000,
+          promptTokens: 9_700,
+          completionTokens: 300,
+          turnIndex: 2,
+          source: "provider_usage" as const,
+        },
+      },
+      7_000,
+    )?.used,
+    liveContextUsage(
+      { prefill: prefill(0), prefillShown: false, decode: null },
+      10_000,
+    )?.used,
+    liveContextUsage(
+      {
+        prefill: null,
+        prefillShown: false,
+        decode: null,
+        contextUsage: {
+          used: 18_000,
+          promptTokens: 17_500,
+          completionTokens: 500,
+          turnIndex: 3,
+          source: "provider_usage" as const,
+        },
+      },
+      10_000,
+    )?.used,
+  ];
+
+  assert.deepEqual(steps, [5_000, 5_395, 7_000, 10_000, 10_000, 18_000]);
+  assert.ok(steps.every((value, index) =>
+    value !== undefined && (index === 0 || value >= steps[index - 1]!),
+  ));
+  assert.ok(!steps.includes(0));
+  assert.ok(!steps.includes(395));
+});
+
+test("only an exact provider snapshot marked compacted may lower the durable base", () => {
+  const exact = {
+    prefill: null,
+    prefillShown: false,
+    decode: null,
+    contextUsage: {
+      used: 3_000,
+      promptTokens: 2_900,
+      completionTokens: 100,
+      turnIndex: 4,
+      source: "provider_usage" as const,
+      compacted: true,
+    },
+  };
+  assert.equal(liveContextUsage(exact, 10_000)?.used, 3_000);
+
+  const unmarked = {
+    ...exact,
+    contextUsage: { ...exact.contextUsage, compacted: undefined },
+  };
+  assert.equal(liveContextUsage(unmarked, 10_000)?.used, 10_000);
+});
+
+test("provider context_usage parser preserves the compaction authorization bit", () => {
+  assert.deepEqual(
+    readGenerationProgress({
+      type: "generation_progress",
+      phase: "context_usage",
+      last_prompt_tokens: 2_900,
+      last_completion_tokens: 100,
+      context_used_tokens: 3_000,
+      turn_index: 4,
+      source: "provider_usage",
+      compacted: true,
+    }),
+    {
+      phase: "context_usage",
+      contextUsage: {
+        used: 3_000,
+        promptTokens: 2_900,
+        completionTokens: 100,
+        turnIndex: 4,
+        source: "provider_usage",
+        compacted: true,
+      },
+    },
+  );
+});

@@ -509,6 +509,7 @@ export type LiveContextUsageProgress = {
   completionTokens: number;
   turnIndex: number;
   source: "provider_usage" | "estimated";
+  compacted?: boolean;
 };
 /** Transient, like the diffusion canvas: set from generation_progress frames, cleared when the run ends. */
 export type LiveGenerationProgress = {
