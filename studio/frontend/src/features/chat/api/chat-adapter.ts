@@ -6816,8 +6816,10 @@ export function createOpenAIStreamAdapter(
               : 0;
           return total + markers + (custom?.providerCompaction ? 1 : 0);
         }, 0);
-        const currentMarkers = compactionMarkers?.length ??
-          (contextTruncation ? 1 : 0);
+        const currentMarkers = Math.max(
+          compactionMarkers?.length ?? 0,
+          contextTruncation ? 1 : 0,
+        );
         return historyCount + currentMarkers + (providerCompaction ? 1 : 0);
       };
       const persistedProviderTurnUsage = () => lastProviderTurnContextUsage
@@ -8577,6 +8579,16 @@ export function createOpenAIStreamAdapter(
                   runtime.setLiveDecode(liveThreadKey(serverCancel), update.decode);
                 } else if (update?.phase === "context_usage") {
                   publishTurnContextUsage(update.contextUsage);
+                  // Persist the exact turn boundary now, not only when the next turn happens
+                  // to emit text. Reload during a tool handoff must recover this snapshot.
+                  canPublish.published();
+                  yield {
+                    content: liveAssistantContent(),
+                    metadata: {
+                      timing: buildTiming(streamStartTime, totalChunks, firstTokenTime),
+                      custom: liveCustom(),
+                    },
+                  };
                 } else if (update?.phase === "compacting") {
                   contextCompactionPending = true;
                   runtime.setLiveCompacting(liveThreadKey(serverCancel), true);
