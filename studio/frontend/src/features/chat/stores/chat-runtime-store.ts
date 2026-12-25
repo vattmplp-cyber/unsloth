@@ -3113,6 +3113,8 @@ type ContextUsageSnapshot = {
   reasoningKey?: string;
   // a text-length guess from storage, replaced by any count
   estimated?: boolean;
+  exact?: boolean;
+  compactions?: number;
 };
 
 type ThreadRunOwner = {
@@ -5897,7 +5899,14 @@ export const useChatRuntimeStore = create<ChatRuntimeStore>((set, get) => ({
           ? { queuedSettingsEpoch: state.queuedSettingsEpoch + 1 }
           : {}),
         ...(checkpointChanged
-          ? { contextUsage: null, contextUsageByThreadId: {} }
+          ? {
+              contextUsage: null,
+              contextUsageByThreadId: (() => {
+                const next = { ...state.contextUsageByThreadId };
+                delete next[state.activeThreadId ?? "__default"];
+                return next;
+              })(),
+            }
           : {}),
       };
     });
@@ -6094,6 +6103,21 @@ export const useChatRuntimeStore = create<ChatRuntimeStore>((set, get) => ({
         "activeDiffusionCanvasByThreadId",
       );
       move(state.liveGenerationByThreadId, "liveGenerationByThreadId");
+      const draftUsage = state.contextUsageByThreadId[key] ??
+        (state.activeThreadId === null ? state.contextUsage : null);
+      if (draftUsage) {
+        const snapshots = carryDraftContextUsageToThread(
+          state.contextUsageByThreadId,
+          threadId,
+          draftUsage,
+        );
+        const nextSnapshots = { ...snapshots };
+        delete nextSnapshots[key];
+        moved.contextUsageByThreadId = nextSnapshots;
+        if (state.activeThreadId === threadId) {
+          moved.contextUsage = nextSnapshots[threadId] ?? draftUsage;
+        }
+      }
       // Its parked calls too, or the row never trades its spinner for the approval mark.
       if (moved.runningByThreadId) {
         const confirmations = adoptFirstTurnConfirmations(
@@ -6314,7 +6338,11 @@ export const useChatRuntimeStore = create<ChatRuntimeStore>((set, get) => ({
         ...(checkpointChanged
           ? {
               contextUsage: null,
-              contextUsageByThreadId: {},
+              contextUsageByThreadId: (() => {
+                const next = { ...state.contextUsageByThreadId };
+                delete next[state.activeThreadId ?? "__default"];
+                return next;
+              })(),
               activeModelIsLocal: false,
               specFallbackReason: null,
               mmprojFallbackReason: null,
@@ -6352,25 +6380,39 @@ export const useChatRuntimeStore = create<ChatRuntimeStore>((set, get) => ({
       // visible snapshot. When assistant-ui materializes its first remote id, seed that
       // thread's keyed entry before switching the header selector to it.
       const draftUsage =
-        options?.fromDraft && options?.draftMaterialized && activeThreadId !== null
-          ? state.contextUsage
+        options?.fromDraft && activeThreadId !== null
+          ? (state.contextUsageByThreadId["__default"] ?? state.contextUsage)
           : null;
       const matchingDraftUsage =
         draftUsage &&
         (!draftUsage.modelId || draftUsage.modelId === state.params.checkpoint)
           ? draftUsage
           : null;
-      const nextContextUsageByThreadId =
-        activeThreadId !== null && matchingDraftUsage
-          ? carryDraftContextUsageToThread(
-              state.contextUsageByThreadId,
-              activeThreadId,
-              matchingDraftUsage,
-            )
-          : state.contextUsageByThreadId;
+      let nextContextUsageByThreadId = state.contextUsageByThreadId;
+      if (activeThreadId !== null && options?.fromDraft) {
+        if (matchingDraftUsage) {
+          nextContextUsageByThreadId = carryDraftContextUsageToThread(
+            nextContextUsageByThreadId,
+            activeThreadId,
+            matchingDraftUsage,
+          );
+        }
+        if (Object.hasOwn(nextContextUsageByThreadId, "__default")) {
+          nextContextUsageByThreadId = { ...nextContextUsageByThreadId };
+          delete nextContextUsageByThreadId["__default"];
+        }
+      } else if (
+        activeThreadId === null &&
+        state.activeThreadId !== null &&
+        !options?.draftMaterialized &&
+        Object.hasOwn(nextContextUsageByThreadId, "__default")
+      ) {
+        nextContextUsageByThreadId = { ...nextContextUsageByThreadId };
+        delete nextContextUsageByThreadId["__default"];
+      }
       const own = activeThreadId
         ? (nextContextUsageByThreadId[activeThreadId] ?? null)
-        : null;
+        : (nextContextUsageByThreadId["__default"] ?? null);
       return {
         ...chatFullAccessPermissionPatch(state, state.chatFullAccessGrants, activeThreadId),
         activeThreadId,
@@ -7902,12 +7944,12 @@ export const useChatRuntimeStore = create<ChatRuntimeStore>((set, get) => ({
         contextUsage && !contextUsage.modelId && state.params.checkpoint
           ? { ...contextUsage, modelId: state.params.checkpoint }
           : contextUsage;
-      if (!state.activeThreadId) return { contextUsage: stamped };
+      const key = state.activeThreadId ?? "__default";
       const next = { ...state.contextUsageByThreadId };
       if (stamped) {
-        next[state.activeThreadId] = stamped;
+        next[key] = stamped;
       } else {
-        delete next[state.activeThreadId];
+        delete next[key];
       }
       return { contextUsage: stamped, contextUsageByThreadId: next };
     }),
@@ -7934,16 +7976,21 @@ export const useChatRuntimeStore = create<ChatRuntimeStore>((set, get) => ({
         if (!Object.hasOwn(state.contextUsageByThreadId, threadId)) return state;
         const next = { ...state.contextUsageByThreadId };
         delete next[threadId];
-        return { contextUsageByThreadId: next };
+        return {
+          contextUsageByThreadId: next,
+          ...(state.activeThreadId === threadId ? { contextUsage: null } : {}),
+        };
       }
+      const stamped =
+        usage.modelId || !state.params.checkpoint
+          ? usage
+          : { ...usage, modelId: state.params.checkpoint };
       return {
         contextUsageByThreadId: {
           ...state.contextUsageByThreadId,
-          [threadId]:
-            usage.modelId || !state.params.checkpoint
-              ? usage
-              : { ...usage, modelId: state.params.checkpoint },
+          [threadId]: stamped,
         },
+        ...(state.activeThreadId === threadId ? { contextUsage: stamped } : {}),
       };
     }),
 }));
