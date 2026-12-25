@@ -455,3 +455,30 @@ test("a changed message revision still invalidates an external-provider snapshot
 
   assert.equal(branchContextUsage(branch, CLOUD, null, null), null);
 });
+
+
+test("the branch fallback estimate keeps compaction metadata when converting runtime messages", () => {
+  const reply = "post-checkpoint reply ".repeat(100);
+  const recent = "new question ".repeat(100);
+  const branch = [
+    row("u1", "user", 1, "old user ".repeat(20_000)),
+    row("a1", "assistant", 2, "old answer ".repeat(20_000)),
+    row("u2", "user", 3, "old follow-up ".repeat(20_000)),
+    row("a2", "assistant", 4, reply, {
+      contextTruncation: {
+        dropped_messages: 4,
+        boundary_messages: 4,
+        summary_covered: 4,
+        summarized: true,
+        fits: true,
+        prompt_tokens_after: 58_000,
+      },
+    }),
+    row("u3", "user", 5, recent),
+  ];
+
+  assert.equal(
+    estimateBranch(branch)?.totalTokens,
+    58_000 + Math.round((reply.length + recent.length) / 4),
+  );
+});
