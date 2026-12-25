@@ -11,6 +11,7 @@ on:
     branches:
       - custom-connection-reasoning-effort-levels
       - fix/live-context-and-compaction
+      - fix/live-context-header-sync
   workflow_dispatch:
 
 permissions:
@@ -22,7 +23,7 @@ concurrency:
 
 jobs:
   build:
-    if: github.ref == 'refs/heads/custom-connection-reasoning-effort-levels' || github.ref == 'refs/heads/fix/live-context-and-compaction'
+    if: github.ref == 'refs/heads/custom-connection-reasoning-effort-levels' || github.ref == 'refs/heads/fix/live-context-and-compaction' || github.ref == 'refs/heads/fix/live-context-header-sync'
     name: Build unsigned Windows x64 Desktop
     runs-on: windows-latest
     timeout-minutes: 90

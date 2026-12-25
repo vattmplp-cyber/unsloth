@@ -8,6 +8,7 @@ on:
     branches:
       - custom-connection-reasoning-effort-levels
       - fix/live-context-and-compaction
+      - fix/live-context-header-sync
   workflow_dispatch:
 
 permissions:
