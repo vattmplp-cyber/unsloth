@@ -45,6 +45,13 @@ type SavedCompactionMarker = {
   truncation?: ContextTruncationMarker;
 };
 
+type CompactionCheckpoint = {
+  index: number;
+  marker: ContextTruncationMarker;
+  afterToolCallId: string | null;
+  providerToolCallsBefore?: number;
+};
+
 function positiveTokenCount(value: unknown): number | null {
   return typeof value === "number" && Number.isFinite(value) && value > 0
     ? Math.round(value)
@@ -87,8 +94,8 @@ function isCompactionCheckpoint(
 
 function latestCompactionCheckpoint(
   records: readonly MessageRecord[],
-): { index: number; marker: ContextTruncationMarker; afterToolCallId: string | null } | null {
-  let latest: { index: number; marker: ContextTruncationMarker; afterToolCallId: string | null } | null = null;
+): CompactionCheckpoint | null {
+  let latest: CompactionCheckpoint | null = null;
   for (let index = 0; index < records.length; index += 1) {
     const metadata = records[index]?.metadata;
     const custom =
@@ -114,6 +121,15 @@ function latestCompactionCheckpoint(
           typeof saved.afterToolCallId === "string" ? saved.afterToolCallId : null,
       };
     }
+    const providerCompaction = custom?.providerCompaction;
+    if (providerCompaction && typeof providerCompaction === "object") {
+      latest = {
+        index,
+        marker: {},
+        afterToolCallId: null,
+        providerToolCallsBefore: positiveTokenCount(custom?.providerCompactionAfterToolCalls) ?? 0,
+      };
+    }
   }
   return latest;
 }
@@ -129,8 +145,21 @@ function partStartAfterToolCall(
     const value = part as { type?: unknown; toolCallId?: unknown } | null;
     return value?.type === "tool-call" && value.toolCallId === toolCallId;
   });
-  // If an older serializer no longer has the anchor, retain the full estimate rather than hide tokens.
   return anchor < 0 ? 0 : anchor + 1;
+}
+
+function partStartAfterToolCallCount(record: MessageRecord, count: number): number {
+  if (count <= 0) return 0;
+  const content = record.content as unknown;
+  if (!Array.isArray(content)) return 0;
+  let seen = 0;
+  for (let index = 0; index < content.length; index += 1) {
+    const value = content[index] as { type?: unknown } | null;
+    if (value?.type !== "tool-call") continue;
+    seen += 1;
+    if (seen === count) return index + 1;
+  }
+  return 0;
 }
 
 export function estimateMessagesTokenCount(
@@ -148,9 +177,12 @@ export function estimateMessagesTokenCount(
       const firstPart = partStartAfterToolCall(tail[0], checkpoint.afterToolCallId);
       return promptBase + (estimateOrderedMessagesTokenCount(tail, firstPart) ?? 0);
     }
+    if (checkpoint.providerToolCallsBefore !== undefined) {
+      const tail = branch.slice(checkpoint.index);
+      const firstPart = partStartAfterToolCallCount(tail[0], checkpoint.providerToolCallsBefore);
+      return estimateOrderedMessagesTokenCount(tail, firstPart);
+    }
 
-    // Legacy checkpoints may lack the prompt baseline. Still exclude the evicted prefix rather
-    // than multiplying the entire archived transcript into a fictitious context size.
     const boundary = positiveTokenCount(checkpoint.marker.boundary_messages) ??
       (checkpoint.marker.fits === true
         ? positiveTokenCount(checkpoint.marker.dropped_messages)
