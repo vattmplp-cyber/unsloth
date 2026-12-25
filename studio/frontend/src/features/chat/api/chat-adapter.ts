@@ -9944,12 +9944,17 @@ export function createOpenAIStreamAdapter(
               })()
             : null;
 
-        if (lastProviderTurnContextUsage) {
+        const finalProviderTurnContextUsage = lastProviderTurnContextUsage as {
+          promptTokens: number;
+          completionTokens: number;
+          used: number;
+        } | null;
+        if (finalProviderTurnContextUsage) {
           publishContextUsage({
-            promptTokens: lastProviderTurnContextUsage.promptTokens,
-            completionTokens: lastProviderTurnContextUsage.completionTokens,
-            totalTokens: lastProviderTurnContextUsage.used,
-            contextTokens: lastProviderTurnContextUsage.used,
+            promptTokens: finalProviderTurnContextUsage.promptTokens,
+            completionTokens: finalProviderTurnContextUsage.completionTokens,
+            totalTokens: finalProviderTurnContextUsage.used,
+            contextTokens: finalProviderTurnContextUsage.used,
             cachedTokens,
             cacheWriteTokens,
           });
@@ -10120,12 +10125,17 @@ export function createOpenAIStreamAdapter(
           ...sourceParts,
           ...documentCitationParts,
         ];
-        const finalContextUsage = lastProviderTurnContextUsage
+        const finalMetadataProviderTurnContextUsage = lastProviderTurnContextUsage as {
+          promptTokens: number;
+          completionTokens: number;
+          used: number;
+        } | null;
+        const finalContextUsage = finalMetadataProviderTurnContextUsage
           ? {
-              promptTokens: lastProviderTurnContextUsage.promptTokens,
-              completionTokens: lastProviderTurnContextUsage.completionTokens,
-              totalTokens: lastProviderTurnContextUsage.used,
-              contextTokens: lastProviderTurnContextUsage.used,
+              promptTokens: finalMetadataProviderTurnContextUsage.promptTokens,
+              completionTokens: finalMetadataProviderTurnContextUsage.completionTokens,
+              totalTokens: finalMetadataProviderTurnContextUsage.used,
+              contextTokens: finalMetadataProviderTurnContextUsage.used,
               cachedTokens,
               cacheWriteTokens,
               modelId: params.checkpoint,
