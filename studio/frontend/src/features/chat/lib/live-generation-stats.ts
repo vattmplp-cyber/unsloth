@@ -18,6 +18,8 @@ export type HeaderContextUsageSnapshot = {
   estimated?: boolean;
   exact?: boolean;
   compactions?: number;
+  contextWindow?: number;
+  contextWindowDisplayOnly?: boolean;
 };
 
 /** Carries the visible draft's last snapshot into the remote thread created for its first turn. */
