@@ -178,6 +178,31 @@ test("a compaction before the first assistant tool call still counts the full re
   );
 });
 
+test("six native provider compactions never reintroduce the archived transcript into the estimate", () => {
+  const records: MessageRecord[] = [];
+  for (let index = 0; index < 6; index += 1) {
+    records.push(
+      record(`old-user-${index}`, "user", "archived history ".repeat(20_000), index * 2 + 1),
+      record(`old-assistant-${index}`, "assistant", "archived response ".repeat(20_000), index * 2 + 2),
+    );
+  }
+  records.push(
+    record("compacted-assistant", "assistant", "active summary ".repeat(200), 20, undefined, {
+      providerCompaction: { type: "compaction", encrypted_content: "opaque" },
+      providerCompactionAfterToolCalls: 0,
+    }),
+    record("active-user", "user", "new question ".repeat(200), 21),
+  );
+
+  const estimated = estimateMessagesTokenCount(records);
+  assert.ok(estimated !== null);
+  assert.ok(estimated < 120_000, `active window estimate unexpectedly large: ${estimated}`);
+  assert.equal(
+    estimated,
+    Math.round(("active summary ".repeat(200).length + "new question ".repeat(200).length) / 4),
+  );
+});
+
 test("a legacy compaction checkpoint without prompt token metadata still skips the evicted prefix", () => {
   const kept = "kept ".repeat(100);
   const recent = "recent ".repeat(100);
