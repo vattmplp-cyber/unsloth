@@ -2582,3 +2582,33 @@ def test_provider_usage_can_drop_only_on_the_turn_after_provider_compaction(exec
 
     assert [event["context_used_tokens"] for event in context] == [18_000, 5_000]
     assert [event["compacted"] for event in context] == [False, True]
+
+
+def test_completion_only_provider_usage_keeps_the_previous_prompt_base(executed):
+    transport = FakeTransport(
+        [
+            [
+                _sse({"tool_calls": [_call_delta(0, "call_1", "web_search", '{"query":"first"}')]}),
+                _sse(finish = "tool_calls"),
+                _usage_only(5_000, 0),
+                _DONE,
+            ],
+            [
+                _sse({"content": "Final response."}),
+                _sse(finish = "stop"),
+                _usage_only(0, 395),
+                _DONE,
+            ],
+        ],
+        heals = False,
+    )
+    lines = _run(transport)
+    context = [
+        event for event in _events(lines, "generation_progress")
+        if event.get("phase") == "context_usage"
+    ]
+
+    assert [event["context_used_tokens"] for event in context] == [5_000, 5_395]
+    assert context[1]["last_prompt_tokens"] == 5_000
+    assert context[1]["last_completion_tokens"] == 395
+    assert context[1]["source"] == "estimated"

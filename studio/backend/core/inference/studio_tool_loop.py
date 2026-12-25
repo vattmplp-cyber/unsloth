@@ -2006,9 +2006,13 @@ async def _stream_with_studio_tools(
                     assistant_message["tool_calls"] = [
                         value for value in turn.by_index.values() if isinstance(value, dict)
                     ]
-                completion_tokens = estimate_messages_tokens_conservative(
+                estimated_completion_tokens = estimate_messages_tokens_conservative(
                     [assistant_message], dense_ascii = True
                 )
+                # A completion-only provider report is still useful; pair it with the carried
+                # fitted-prompt base instead of exposing it as the whole context.
+                if completion_tokens <= 0:
+                    completion_tokens = estimated_completion_tokens
                 prompt_tokens = max(last_known_context_used, prompt_tokens)
 
             context_used = prompt_tokens + completion_tokens
