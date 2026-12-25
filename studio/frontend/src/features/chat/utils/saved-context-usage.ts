@@ -24,6 +24,8 @@ export type BranchContextUsage = {
   estimated?: boolean;
   exact?: boolean;
   compactions?: number;
+  contextWindow?: number;
+  contextWindowDisplayOnly?: boolean;
 };
 
 export function isSummedToolLoopUsage(
@@ -202,6 +204,8 @@ export function sameContextUsage(
     shown.reasoningKey === usage.reasoningKey &&
     shown.modelId === (usage.modelId ?? checkpoint) &&
     shown.exact === usage.exact &&
-    shown.compactions === usage.compactions
+    shown.compactions === usage.compactions &&
+    shown.contextWindow === usage.contextWindow &&
+    shown.contextWindowDisplayOnly === usage.contextWindowDisplayOnly
   );
 }
