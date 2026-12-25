@@ -80,6 +80,104 @@ test("a compacted branch is estimated from the summary baseline and only post-ch
   );
 });
 
+
+test("a tool-loop compaction baseline does not count assistant parts already in that prompt", () => {
+  const beforeCheckpoint = {
+    type: "tool-call",
+    toolCallId: "call-before-checkpoint",
+    toolName: "python",
+    argsText: "a".repeat(4_000),
+    result: { text: "b".repeat(4_000) },
+    provenance: { source: "local", round_id: 1 },
+  };
+  const afterCheckpoint = {
+    type: "tool-call",
+    toolCallId: "call-after-checkpoint",
+    toolName: "browser",
+    argsText: "c".repeat(2_000),
+    result: { text: "d".repeat(2_000) },
+    provenance: { source: "local", round_id: 2 },
+  };
+  const reply = "final answer ".repeat(100);
+  const question = "new question ".repeat(100);
+  const assistant = record("5", "assistant", "", 5, undefined, {
+    compactionMarkers: [
+      {
+        afterToolCallId: "call-before-checkpoint",
+        truncation: {
+          dropped_messages: 4,
+          boundary_messages: 4,
+          summarized: true,
+          summary_covered: 4,
+          fits: true,
+          prompt_tokens_after: 58_000,
+        },
+      },
+    ],
+    // The aggregate fit can be refreshed by later tool passes. The marker's own count and
+    // afterToolCallId stay paired so already-priced tool history isn't added twice.
+    contextTruncation: {
+      dropped_messages: 4,
+      boundary_messages: 4,
+      summarized: true,
+      summary_covered: 4,
+      fits: true,
+      prompt_tokens_after: 66_000,
+    },
+  });
+  const records = [
+    record("1", "user", "old ".repeat(20_000), 1),
+    record("2", "assistant", "old answer ".repeat(20_000), 2),
+    record("3", "user", "old follow-up ".repeat(20_000), 3),
+    record("4", "assistant", "old final ".repeat(20_000), 4),
+    {
+      ...assistant,
+      content: [
+        beforeCheckpoint,
+        afterCheckpoint,
+        { type: "text", text: reply },
+      ] as MessageRecord["content"],
+    },
+    record("6", "user", question, 6),
+  ];
+
+  assert.equal(
+    estimateMessagesTokenCount(records),
+    58_000 +
+      Math.round(
+        (2_000 + 2_000 + reply.length + question.length) / 4,
+      ),
+  );
+});
+
+test("a compaction before the first assistant tool call still counts the full reply", () => {
+  const reply = "answer after initial compaction ".repeat(100);
+  const records = [
+    record("1", "user", "old ".repeat(20_000), 1),
+    record("2", "assistant", "old reply ".repeat(20_000), 2),
+    record("3", "assistant", reply, 3, undefined, {
+      compactionMarkers: [
+        {
+          afterToolCallId: null,
+          truncation: {
+            dropped_messages: 2,
+            boundary_messages: 2,
+            summarized: true,
+            summary_covered: 2,
+            fits: true,
+            prompt_tokens_after: 58_000,
+          },
+        },
+      ],
+    }),
+  ];
+
+  assert.equal(
+    estimateMessagesTokenCount(records),
+    58_000 + Math.round(reply.length / 4),
+  );
+});
+
 test("a legacy compaction checkpoint without prompt token metadata still skips the evicted prefix", () => {
   const kept = "kept ".repeat(100);
   const recent = "recent ".repeat(100);

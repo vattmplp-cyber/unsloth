@@ -40,52 +40,92 @@ type ContextTruncationMarker = {
   summary_covered?: unknown;
 };
 
+type SavedCompactionMarker = {
+  afterToolCallId?: unknown;
+  truncation?: ContextTruncationMarker;
+};
+
 function positiveTokenCount(value: unknown): number | null {
   return typeof value === "number" && Number.isFinite(value) && value > 0
     ? Math.round(value)
     : null;
 }
 
+function messageChars(record: MessageRecord, partStart = 0): number {
+  const content = record.content as unknown;
+  if (typeof content === "string") return partStart === 0 ? content.length : 0;
+  if (!Array.isArray(content)) return 0;
+  let chars = 0;
+  for (let index = partStart; index < content.length; index += 1) {
+    chars += partChars(content[index]);
+  }
+  return chars;
+}
+
 function estimateOrderedMessagesTokenCount(
   records: readonly MessageRecord[],
+  firstPartStart = 0,
 ): number | null {
   let chars = 0;
-  for (const record of records) {
-    const content = record.content as unknown;
-    if (typeof content === "string") {
-      chars += content.length;
-      continue;
-    }
-    if (!Array.isArray(content)) continue;
-    for (const part of content) chars += partChars(part);
+  for (let index = 0; index < records.length; index += 1) {
+    chars += messageChars(records[index], index === 0 ? firstPartStart : 0);
   }
   return chars > 0 ? Math.max(1, Math.round(chars / 4)) : null;
 }
 
+function isCompactionCheckpoint(marker: ContextTruncationMarker | undefined): marker is ContextTruncationMarker {
+  if (!marker) return false;
+  return (
+    (positiveTokenCount(marker.dropped_messages) ?? 0) > 0 ||
+    (positiveTokenCount(marker.summary_covered) ?? 0) > 0 ||
+    marker.checkpoint_started === true ||
+    marker.summarized === true
+  );
+}
+
 function latestCompactionCheckpoint(
   records: readonly MessageRecord[],
-): { index: number; marker: ContextTruncationMarker } | null {
-  let latest: { index: number; marker: ContextTruncationMarker } | null = null;
+): { index: number; marker: ContextTruncationMarker; afterToolCallId: string | null } | null {
+  let latest: { index: number; marker: ContextTruncationMarker; afterToolCallId: string | null } | null = null;
   for (let index = 0; index < records.length; index += 1) {
     const metadata = records[index]?.metadata;
     const custom =
       metadata?.custom && typeof metadata.custom === "object"
         ? (metadata.custom as Record<string, unknown>)
         : metadata;
-    const marker = custom?.contextTruncation as ContextTruncationMarker | undefined;
-    if (!marker) continue;
-    const dropped = positiveTokenCount(marker.dropped_messages) ?? 0;
-    const covered = positiveTokenCount(marker.summary_covered) ?? 0;
-    if (
-      dropped > 0 ||
-      covered > 0 ||
-      marker.checkpoint_started === true ||
-      marker.summarized === true
-    ) {
-      latest = { index, marker };
+    const persisted = Array.isArray(custom?.compactionMarkers)
+      ? (custom.compactionMarkers as SavedCompactionMarker[])
+      : [];
+    const markers = persisted.length > 0
+      ? persisted
+      : [{ truncation: custom?.contextTruncation as ContextTruncationMarker | undefined }];
+    for (const saved of markers) {
+      const marker = saved?.truncation;
+      if (!isCompactionCheckpoint(marker)) continue;
+      latest = {
+        index,
+        marker,
+        afterToolCallId:
+          typeof saved.afterToolCallId === "string" ? saved.afterToolCallId : null,
+      };
     }
   }
   return latest;
+}
+
+function partStartAfterToolCall(
+  record: MessageRecord,
+  toolCallId: string | null,
+): number {
+  if (toolCallId === null) return 0;
+  const content = record.content as unknown;
+  if (!Array.isArray(content)) return 0;
+  const anchor = content.findIndex((part) => {
+    const value = part as { type?: unknown; toolCallId?: unknown } | null;
+    return value?.type === "tool-call" && value.toolCallId === toolCallId;
+  });
+  // If an older serializer no longer has the anchor, retain the full estimate rather than hide tokens.
+  return anchor < 0 ? 0 : anchor + 1;
 }
 
 export function estimateMessagesTokenCount(
@@ -99,7 +139,9 @@ export function estimateMessagesTokenCount(
     // Add only the reply and later turns; the old transcript is no longer in the active context.
     const promptBase = positiveTokenCount(checkpoint.marker.prompt_tokens_after);
     if (promptBase !== null) {
-      return promptBase + (estimateOrderedMessagesTokenCount(branch.slice(checkpoint.index)) ?? 0);
+      const tail = branch.slice(checkpoint.index);
+      const firstPart = partStartAfterToolCall(tail[0], checkpoint.afterToolCallId);
+      return promptBase + (estimateOrderedMessagesTokenCount(tail, firstPart) ?? 0);
     }
 
     // Legacy checkpoints may lack the prompt baseline. Still exclude the evicted prefix rather
