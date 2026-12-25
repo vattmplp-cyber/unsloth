@@ -138,6 +138,7 @@ def _run(
     supports_vision = False,
     mcp_image = None,
     continue_final_message = False,
+    estimate_context_tokens = None,
     **policy_kwargs,
 ):
     policy_fields = {
@@ -163,6 +164,7 @@ def _run(
                 tool_choice = tool_choice,
                 supports_vision = supports_vision,
                 continue_final_message = continue_final_message,
+                estimate_context_tokens = estimate_context_tokens,
             ),
             policy = ToolLoopPolicy(**policy_fields),
             cancel_event = cancel_event,
@@ -2425,3 +2427,79 @@ def test_each_python_call_runs_with_the_analysis_its_own_classification_made(exe
     assert all(isinstance(a, tools_mod.PythonCallAnalyses) for a in handed)
     assert handed[0] is not handed[1]
     assert [a for _code, a in classified] == handed
+
+def _usage_only(prompt_tokens: int, completion_tokens: int) -> str:
+    usage = {
+        "prompt_tokens": prompt_tokens,
+        "completion_tokens": completion_tokens,
+        "total_tokens": prompt_tokens + completion_tokens,
+    }
+    return "data: " + json.dumps({"choices": [], "usage": usage})
+
+
+def test_tool_loop_reports_last_turn_context_and_keeps_final_usage_aggregate(executed):
+    transport = FakeTransport(
+        [
+            [
+                _sse({"tool_calls": [_call_delta(0, "call_1", "web_search", '{"query":"x"}')]}),
+                _sse(finish = "tool_calls"),
+                _usage_only(21_600, 12),
+                _DONE,
+            ],
+            [
+                _sse({"content": "Finished."}),
+                _sse(finish = "stop"),
+                _usage_only(22_000, 20),
+                _DONE,
+            ],
+        ],
+        heals = False,
+    )
+    lines = _run(transport)
+    context = [
+        event for event in _events(lines, "generation_progress")
+        if event.get("phase") == "context_usage"
+    ]
+    assert [
+        (
+            event["last_prompt_tokens"],
+            event["last_completion_tokens"],
+            event["context_used_tokens"],
+            event["turn_index"],
+            event["source"],
+        )
+        for event in context
+    ] == [
+        (21_600, 12, 21_612, 1, "provider_usage"),
+        (22_000, 20, 22_020, 2, "provider_usage"),
+    ]
+    final_usage = [
+        payload["usage"]
+        for line in lines
+        if line.startswith("data: ") and line[6:] != "[DONE]"
+        for payload in [json.loads(line[6:])]
+        if payload.get("choices") == [] and "usage" in payload
+    ]
+    assert len(final_usage) == 1
+    assert final_usage[0]["prompt_tokens"] == 43_600
+    assert final_usage[0]["completion_tokens"] == 32
+    assert final_usage[0]["total_tokens"] == 43_632
+
+
+def test_tool_loop_emits_estimated_last_turn_context_without_provider_usage(executed):
+    transport = FakeTransport(
+        [[_sse({"content": "answer"}), _sse(finish = "stop"), _DONE]],
+        heals = False,
+    )
+    lines = _run(transport, estimate_context_tokens=lambda messages: 21_600)
+    context = [
+        event for event in _events(lines, "generation_progress")
+        if event.get("phase") == "context_usage"
+    ]
+    assert len(context) == 1
+    assert context[0]["source"] == "estimated"
+    assert context[0]["last_prompt_tokens"] == 21_600
+    assert context[0]["last_completion_tokens"] > 0
+    assert context[0]["context_used_tokens"] == (
+        context[0]["last_prompt_tokens"] + context[0]["last_completion_tokens"]
+    )

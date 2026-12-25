@@ -8393,6 +8393,11 @@ export function createOpenAIStreamAdapter(
                   runtime.setLivePrefill(liveThreadKey(serverCancel), update.prefill);
                 } else if (update?.phase === "decode") {
                   runtime.setLiveDecode(liveThreadKey(serverCancel), update.decode);
+                } else if (update?.phase === "context_usage") {
+                  runtime.setLiveContextUsage(
+                    liveThreadKey(serverCancel),
+                    update.contextUsage,
+                  );
                 } else if (update?.phase === "compacting") {
                   runtime.setLiveCompacting(liveThreadKey(serverCancel), true);
                 } else if (update?.phase === "compaction_failed") {

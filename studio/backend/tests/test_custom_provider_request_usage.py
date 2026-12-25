@@ -273,3 +273,34 @@ def test_a_listed_window_reaches_the_meter_but_not_max_tokens(monkeypatch):
         {"type": "context_usage", "context_window": 1_000_000, "display_only": True}
     ]
     assert all((b.get("max_tokens") or 0) < 100_000 for b in bodies)
+
+def test_custom_stream_options_400_retries_once_without_optional_usage():
+    requests = []
+
+    def handler(request):
+        body = json.loads(request.content)
+        requests.append(body)
+        if len(requests) == 1:
+            return httpx.Response(
+                400,
+                json={"error": {"message": "Unsupported parameter: stream_options"}},
+            )
+        return httpx.Response(
+            200,
+            content=_INCEPTION_SSE,
+            headers={"content-type": "text/event-stream"},
+        )
+
+    async def run():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+            async with ep_mod._stream_post_with_compat_fallbacks(
+                client,
+                "https://provider.example/v1/chat/completions",
+                {"model": "m", "stream": True, "stream_options": {"include_usage": True}},
+            ) as response:
+                return response.status_code
+
+    assert asyncio.run(run()) == 200
+    assert len(requests) == 2
+    assert requests[0]["stream_options"] == {"include_usage": True}
+    assert "stream_options" not in requests[1]

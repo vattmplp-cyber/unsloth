@@ -454,6 +454,8 @@ class ToolLoopRun:
     # Counted toward the loop's image cap so resumed chats cannot exceed it.
     promoted_image_parts: tuple = ()
     served_window: Callable[[], Awaitable[int | None]] | None = None
+    # Route-supplied fitted counter includes screenshot pricing and tool schemas.
+    estimate_context_tokens: Callable[[list[dict[str, Any]]], int] | None = None
     max_tokens: int | None = None
     loaded_mcp_tools: tuple = ()
 
@@ -1306,6 +1308,22 @@ def _pass_context_tokens(usage: dict[str, Any]) -> int:
     return max(parts, _usage_int(usage, "total_tokens"))
 
 
+def _context_usage_line(prompt_tokens: int, completion_tokens: int, turn_index: int, source: str) -> str:
+    prompt = max(0, prompt_tokens)
+    completion = max(0, completion_tokens)
+    return _sse(
+        {
+            "type": "generation_progress",
+            "phase": "context_usage",
+            "last_prompt_tokens": prompt,
+            "last_completion_tokens": completion,
+            "context_used_tokens": prompt + completion,
+            "turn_index": turn_index,
+            "source": source,
+        }
+    )
+
+
 def _usage_chunk_line(
     model: str, totals: dict[str, Any], timings: dict[str, Any] | None
 ) -> str | None:
@@ -1710,6 +1728,7 @@ async def _stream_with_studio_tools(
         held_final: str | None = None
         provider_error_line: str | None = None
         provider_error: Any = None
+        context_usage_emitted = False
 
         # External APIs cannot separate decoding schemas from the prompt's tools.
         active_tools = controller.active_tools(include_deferred = True)
@@ -1776,6 +1795,15 @@ async def _stream_with_studio_tools(
                     provider_error_line = line
                     provider_error = error
                     break
+                if "usage" in payload and _usage_int(turn.usage or {}, "prompt_tokens") > 0:
+                    # Last provider turn only, separate from the cumulative tool-loop usage.
+                    yield _context_usage_line(
+                        _usage_int(turn.usage or {}, "prompt_tokens"),
+                        _usage_int(turn.usage or {}, "completion_tokens"),
+                        provider_turns,
+                        "provider_usage",
+                    )
+                    context_usage_emitted = True
                 if "usage" in payload:
                     if _is_usage_only(payload):
                         # Usage is withheld and sent as one sum at loop end, so multi-turn answers avoid partial counts.
@@ -1919,9 +1947,52 @@ async def _stream_with_studio_tools(
 
         anchor = getattr(transport, "prompt_usage", None)
         if anchor is not None:
+            estimated_prompt_tokens = None
+            if run.estimate_context_tokens is not None:
+                try:
+                    # transport.sent_messages is the fitted prompt actually sent upstream.
+                    estimated_prompt_tokens = int(
+                        run.estimate_context_tokens(transport.sent_messages)
+                    )
+                except Exception:  # noqa: BLE001 -- calibration must never fail a chat
+                    pass
             anchor.record(
-                transport.sent_messages, turn.usage if provider_error_line is None else None
+                transport.sent_messages,
+                turn.usage if provider_error_line is None else None,
+                estimated_prompt_tokens=estimated_prompt_tokens,
             )
+        if not context_usage_emitted and provider_error_line is None:
+            prompt_tokens = _usage_int(turn.usage or {}, "prompt_tokens")
+            completion_tokens = _usage_int(turn.usage or {}, "completion_tokens")
+            source = "provider_usage" if prompt_tokens > 0 else "estimated"
+            if prompt_tokens <= 0:
+                try:
+                    prompt_tokens = (
+                        max(0, int(run.estimate_context_tokens(sent_messages)))
+                        if run.estimate_context_tokens is not None
+                        else estimate_messages_tokens_conservative(
+                            messages_without_unpriced_media(sent_messages), dense_ascii = True
+                        )
+                    )
+                except Exception:  # noqa: BLE001 -- display-only estimate must not fail a chat
+                    prompt_tokens = estimate_messages_tokens_conservative(
+                        messages_without_unpriced_media(sent_messages), dense_ascii = True
+                    )
+                assistant_message: dict[str, Any] = {
+                    "role": "assistant",
+                    "content": "".join(turn.text),
+                }
+                reasoning_text = "".join(turn.reasoning) or "".join(turn.thought)
+                if reasoning_text:
+                    assistant_message["reasoning_content"] = reasoning_text
+                if turn.by_index:
+                    assistant_message["tool_calls"] = [
+                        value for value in turn.by_index.values() if isinstance(value, dict)
+                    ]
+                completion_tokens = estimate_messages_tokens_conservative(
+                    [assistant_message], dense_ascii = True
+                )
+            yield _context_usage_line(prompt_tokens, completion_tokens, provider_turns, source)
         if turn.usage is not None:
             parts = _usage_int(turn.usage, "prompt_tokens") + _usage_int(
                 turn.usage, "completion_tokens"

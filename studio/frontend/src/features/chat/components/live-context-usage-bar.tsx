@@ -7,11 +7,12 @@ import type { ComponentProps, FC } from "react";
 import { useThrottledLiveGeneration } from "../hooks/use-throttled-live-generation";
 import { liveContextUsage } from "../lib/live-generation-stats";
 import { useChatPreferencesStore } from "../stores/chat-preferences-store";
+import { useChatRuntimeStore } from "../stores/chat-runtime-store";
 import { ContextUsageBar } from "./context-usage-bar";
 
 type BarProps = ComponentProps<typeof ContextUsageBar>;
 
-/** Settled mode subscribes to no live figures, so the header never re-renders mid-stream. */
+/** Settled mode skips optional live decode figures; explicit provider usage still updates the bar. */
 export const LiveContextUsageBar: FC<BarProps & { liveThreadKey: string }> = ({
   liveThreadKey,
   ...props
@@ -19,6 +20,25 @@ export const LiveContextUsageBar: FC<BarProps & { liveThreadKey: string }> = ({
   const realtime = useChatPreferencesStore(
     (state) => state.generationStatsUpdates === "realtime",
   );
+  // Provider usage is an explicit last-turn context snapshot, not optional decode telemetry.
+  // Subscribe directly so it renders in default "settled" mode and bypasses the decode throttle.
+  const liveProgress = useChatRuntimeStore(
+    (state) => state.liveGenerationByThreadId[liveThreadKey],
+  );
+  const reported = liveProgress?.settled ? undefined : liveProgress?.contextUsage;
+  if (reported) {
+    return (
+      <ContextUsageBar
+        {...props}
+        used={reported.used}
+        promptTokens={reported.promptTokens}
+        completionTokens={reported.completionTokens}
+        cached={0}
+        cacheWrites={undefined}
+        estimated={reported.source === "estimated"}
+      />
+    );
+  }
   return realtime ? (
     <RealtimeContextUsageBar liveThreadKey={liveThreadKey} {...props} />
   ) : (
@@ -40,7 +60,7 @@ const RealtimeContextUsageBar: FC<BarProps & { liveThreadKey: string }> = ({
       completionTokens={usage.completionTokens}
       cached={usage.cached}
       cacheWrites={undefined}
-      estimated={false}
+      estimated={usage.estimated ?? false}
     />
   );
 };

@@ -5,10 +5,12 @@ name: Custom Windows Desktop Build
 
 on:
   # Keep this branch-only push trigger so the first build can run without copying
-  # the workflow to the repository's default branch.
+  # the workflow to the repository's default branch; every new fix-branch push
+  # also validates the Windows installer against that exact source tree.
   push:
     branches:
       - custom-connection-reasoning-effort-levels
+      - fix/live-context-and-compaction
   workflow_dispatch:
 
 permissions:
@@ -20,7 +22,7 @@ concurrency:
 
 jobs:
   build:
-    if: github.ref == 'refs/heads/custom-connection-reasoning-effort-levels'
+    if: github.ref == 'refs/heads/custom-connection-reasoning-effort-levels' || github.ref == 'refs/heads/fix/live-context-and-compaction'
     name: Build unsigned Windows x64 Desktop
     runs-on: windows-latest
     timeout-minutes: 90

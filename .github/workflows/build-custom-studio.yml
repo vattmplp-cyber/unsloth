@@ -7,6 +7,7 @@ on:
   push:
     branches:
       - custom-connection-reasoning-effort-levels
+      - fix/live-context-and-compaction
   workflow_dispatch:
 
 permissions:
@@ -37,6 +38,7 @@ jobs:
         run: >-
           node --experimental-strip-types --test
           tests/composer-model-picker.test.ts
+          tests/generation-progress-context-usage.test.ts
           tests/custom-provider-api-type.test.ts
           tests/legacy-custom-provider-api-type.test.ts
           tests/custom-reasoning-capabilities.test.ts
@@ -67,9 +69,16 @@ jobs:
           python -m pip install -r studio/backend/requirements/studio.txt
           python -m pip install "pytest<9.2" pytest-asyncio pytest-xdist pytest-timeout httpx
 
-      - name: Test Custom provider reasoning config and wire payload
+      - name: Test Custom reasoning, tool streaming and compaction regressions
         working-directory: studio/backend
-        run: python -m pytest tests/test_custom_provider_reasoning_config.py -q
+        run: >-
+          python -m pytest
+          tests/test_custom_provider_reasoning_config.py
+          tests/test_studio_tool_loop.py
+          tests/test_custom_provider_request_usage.py
+          tests/test_external_tool_loop_compaction.py
+          tests/test_prompt_usage.py
+          -q
 
       - name: Write Windows apply instructions
         shell: bash

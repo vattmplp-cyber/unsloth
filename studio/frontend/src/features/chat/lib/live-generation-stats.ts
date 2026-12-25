@@ -67,12 +67,25 @@ export type LiveContextUsage = {
   promptTokens: number;
   completionTokens: number;
   cached: number;
+  estimated?: boolean;
+  turnIndex?: number;
 };
 
 /** Null when the stream has not said, so the meter keeps the last settled count. */
 export function liveContextUsage(
   live: LiveGenerationProgress | undefined,
 ): LiveContextUsage | null {
+  const reported = live?.contextUsage;
+  if (reported && !live?.compacting && !live?.settled) {
+    return {
+      used: reported.used,
+      promptTokens: reported.promptTokens,
+      completionTokens: reported.completionTokens,
+      cached: 0,
+      estimated: reported.source === "estimated",
+      turnIndex: reported.turnIndex,
+    };
+  }
   const prefill = live?.prefill;
   if (!prefill || live?.compacting || live?.settled) return null;
   const cached = prefill.cached ?? 0;

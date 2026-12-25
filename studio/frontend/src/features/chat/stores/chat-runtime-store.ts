@@ -503,12 +503,21 @@ export type LiveDecodeProgress = {
   draftN: number | null;
   draftAccepted: number | null;
 };
+export type LiveContextUsageProgress = {
+  used: number;
+  promptTokens: number;
+  completionTokens: number;
+  turnIndex: number;
+  source: "provider_usage" | "estimated";
+};
 /** Transient, like the diffusion canvas: set from generation_progress frames, cleared when the run ends. */
 export type LiveGenerationProgress = {
   prefill: LivePrefillProgress | null;
   /** Whether "Processing prompt" is up for this pass; see prefillLabelShown. */
   prefillShown: boolean;
   decode: LiveDecodeProgress | null;
+  /** Exact last provider-turn count, or a clearly marked estimate. */
+  contextUsage?: LiveContextUsageProgress;
   /** The context fit is evicting turns; ends with this pass's context_truncated or its first prefill sample. */
   compacting?: boolean;
   /** A Claude Agent reply is starting its `claude` process; ends with the first streamed chunk. */
@@ -3592,6 +3601,7 @@ type ChatRuntimeStore = {
   clearActiveDiffusionCanvasForThread: (threadId: string | null) => void;
   setLivePrefill: (threadId: string | null, prefill: LivePrefillProgress) => void;
   setLiveDecode: (threadId: string | null, decode: LiveDecodeProgress) => void;
+  setLiveContextUsage: (threadId: string | null, usage: LiveContextUsageProgress) => void;
   setLiveCompacting: (threadId: string | null, compacting: boolean) => void;
   setLiveStarting: (threadId: string | null, starting: boolean) => void;
   clearLiveGenerationForThread: (threadId: string | null) => void;
@@ -7628,6 +7638,22 @@ export const useChatRuntimeStore = create<ChatRuntimeStore>((set, get) => ({
             prefillShown: current?.prefillShown ?? false,
             decode,
             ...(current?.settled ? { settled: true } : {}),
+          },
+        },
+      };
+    }),
+  setLiveContextUsage: (threadId, usage) =>
+    set((state) => {
+      const key = threadId || "__default";
+      const current = state.liveGenerationByThreadId[key];
+      return {
+        liveGenerationByThreadId: {
+          ...state.liveGenerationByThreadId,
+          [key]: {
+            prefill: current?.prefill ?? null,
+            prefillShown: current?.prefillShown ?? false,
+            decode: current?.decode ?? null,
+            contextUsage: usage,
           },
         },
       };

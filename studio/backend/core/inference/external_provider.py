@@ -1311,7 +1311,17 @@ async def _stream_post_with_compat_fallbacks(
                 return
             _bound_error_body(response, _STREAM_STALL_TIMEOUT_S)
             error_text = (await response.aread()).decode("utf-8", errors = "replace")
-            if "max_tokens" in body and _rejects_max_tokens(400, error_text):
+            if (
+                "stream_options" in body
+                and (
+                    "stream_options" in error_text.lower()
+                    or "include_usage" in error_text.lower()
+                )
+            ):
+                # Optional telemetry must not break strict OpenAI-compatible gateways.
+                body = {key: value for key, value in body.items() if key != "stream_options"}
+                logger.info("Upstream rejected stream_options; retrying without streamed usage")
+            elif "max_tokens" in body and _rejects_max_tokens(400, error_text):
                 body = _with_max_completion_tokens(body)
                 logger.info("Upstream rejected max_tokens; retrying with max_completion_tokens")
             elif _json_object_refused_for_schema(400, error_text, body.get("response_format")):

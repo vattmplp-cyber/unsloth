@@ -630,6 +630,9 @@ async def collect_summary(
 _MEMORY_SUMMARIES_MAX = 64
 _memory_summaries: "OrderedDict[tuple[str, str], dict]" = OrderedDict()
 _memory_lock = threading.Lock()
+# An ineffective automatic fit is retried only after the prompt grows materially (10%).
+_INEFFECTIVE_AUTO_COMPACTIONS_MAX = 64
+_ineffective_auto_compactions: "OrderedDict[tuple[str, Optional[str]], int]" = OrderedDict()
 # Summaries that hit the token cap or the timeout: retrying only grows the input. Per model; Compact chat still retries.
 _cut_off_summaries: "OrderedDict[tuple[str, Optional[str]], None]" = OrderedDict()
 
@@ -640,6 +643,44 @@ def _remember(thread_id: str, record: dict) -> None:
         _memory_summaries.move_to_end((thread_id, record["covered_digest"]))
         while len(_memory_summaries) > _MEMORY_SUMMARIES_MAX:
             _memory_summaries.popitem(last = False)
+
+
+def remember_ineffective_auto_compaction(
+    thread_id: Optional[str], model: Optional[str], estimate: int
+) -> None:
+    if not thread_id or estimate <= 0:
+        return
+    key = (thread_id, model)
+    with _memory_lock:
+        _ineffective_auto_compactions[key] = estimate
+        _ineffective_auto_compactions.move_to_end(key)
+        while len(_ineffective_auto_compactions) > _INEFFECTIVE_AUTO_COMPACTIONS_MAX:
+            _ineffective_auto_compactions.popitem(last = False)
+
+
+def suppress_repeated_auto_compaction(
+    thread_id: Optional[str], model: Optional[str], estimate: int
+) -> bool:
+    """Suppress another automatic summary until the fitted prompt grows by at least 10%."""
+    if not thread_id or estimate <= 0:
+        return False
+    key = (thread_id, model)
+    with _memory_lock:
+        previous = _ineffective_auto_compactions.get(key)
+        if previous is None:
+            return False
+        if estimate < int(previous * 1.10):
+            _ineffective_auto_compactions.move_to_end(key)
+            return True
+        _ineffective_auto_compactions.pop(key, None)
+        return False
+
+
+def clear_ineffective_auto_compaction(thread_id: Optional[str], model: Optional[str]) -> None:
+    if not thread_id:
+        return
+    with _memory_lock:
+        _ineffective_auto_compactions.pop((thread_id, model), None)
 
 
 def remember_cut_off(thread_id: Optional[str], model: Optional[str]) -> None:

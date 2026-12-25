@@ -6,6 +6,7 @@ import type {
   LiveGenerationProgress,
   LivePrefillProgress,
   LivePrefillFit,
+  LiveContextUsageProgress,
 } from "../stores/chat-runtime-store";
 import {
   type CompactionFailureReason,
@@ -50,6 +51,7 @@ export function runningReplyTail(
 export type GenerationProgressUpdate =
   | { phase: "prefill"; prefill: LivePrefillProgress }
   | { phase: "decode"; decode: LiveDecodeProgress }
+  | { phase: "context_usage"; contextUsage: LiveContextUsageProgress }
   | { phase: "compacting" }
   | { phase: "compaction_failed"; reason: CompactionFailureReason };
 
@@ -71,6 +73,32 @@ export function readGenerationProgress(
 ): GenerationProgressUpdate | null {
   if (frame === null || typeof frame !== "object") return null;
   const f = frame as Record<string, unknown>;
+  if (f.phase === "context_usage") {
+    const promptTokens = count(f.last_prompt_tokens);
+    const completionTokens = count(f.last_completion_tokens);
+    const used = count(f.context_used_tokens);
+    const turnIndex = count(f.turn_index);
+    if (
+      promptTokens === null ||
+      completionTokens === null ||
+      used === null ||
+      turnIndex === null ||
+      used !== promptTokens + completionTokens ||
+      (f.source !== "provider_usage" && f.source !== "estimated")
+    ) {
+      return null;
+    }
+    return {
+      phase: "context_usage",
+      contextUsage: {
+        used,
+        promptTokens,
+        completionTokens,
+        turnIndex,
+        source: f.source,
+      },
+    };
+  }
   if (f.phase === "compacting") return { phase: "compacting" };
   if (f.phase === "compaction_failed") {
     return {

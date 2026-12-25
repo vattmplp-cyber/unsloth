@@ -92,9 +92,11 @@ class _StepModel(_Handler):
 def _no_remembered_summaries():
     cloud_compaction._memory_summaries.clear()
     cloud_compaction._cut_off_summaries.clear()
+    cloud_compaction._ineffective_auto_compactions.clear()
     yield
     cloud_compaction._memory_summaries.clear()
     cloud_compaction._cut_off_summaries.clear()
+    cloud_compaction._ineffective_auto_compactions.clear()
 
 
 def _run_task(monkeypatch, mode, thread_id):
@@ -345,3 +347,12 @@ def test_a_cjk_tool_result_keeps_the_longest_excerpt_that_fits():
     assert ri._clip_turn_tool_results(messages, 1, set(), target, count)
     assert count(messages) <= target
     assert len(messages[-1]["content"]) > 4_500
+
+def test_ineffective_auto_compaction_does_not_repeat_until_ten_percent_growth():
+    cloud_compaction.remember_ineffective_auto_compaction("hysteresis", "model", 100_000)
+    # A calibrated 21.6k/120k prompt and small later additions are not new compaction work.
+    assert cloud_compaction.suppress_repeated_auto_compaction("hysteresis", "model", 21_600)
+    assert cloud_compaction.suppress_repeated_auto_compaction("hysteresis", "model", 95_000)
+    assert cloud_compaction.suppress_repeated_auto_compaction("hysteresis", "model", 109_999)
+    assert not cloud_compaction.suppress_repeated_auto_compaction("hysteresis", "model", 110_000)
+    assert not cloud_compaction.suppress_repeated_auto_compaction("hysteresis", "model", 110_000)

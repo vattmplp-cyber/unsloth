@@ -33743,23 +33743,32 @@ def _external_token_counter(
 
     tool_tokens = _openai_llama_admission_injected_tool_tokens(tools)
 
-    def _count(fitted):
+    def _breakdown(fitted):
         estimate_messages, image_parts = _openai_llama_admission_messages_for_estimate(fitted)
         media_tokens = _openai_llama_admission_media_tokens(
             payload,
             message_image_parts = image_parts,
             message_video_clips = _conversation_video_clips(fitted),
         )
-        return (
-            estimate_messages_tokens_conservative(
-                messages_without_unpriced_media(estimate_messages)
-            )
-            + media_tokens
-            + tool_tokens
+        text_tokens = estimate_messages_tokens_conservative(
+            messages_without_unpriced_media(estimate_messages)
         )
+        return {
+            "plain_estimate": text_tokens + media_tokens + tool_tokens,
+            "media_tokens": media_tokens,
+            "tool_tokens": tool_tokens,
+        }
 
+    def _count(fitted):
+        return _breakdown(fitted)["plain_estimate"]
+
+    _count.breakdown = _breakdown
     if anchor is not None:
-        return lambda fitted: anchor.estimate(fitted, tools, _count)
+        def _anchored(fitted):
+            return anchor.estimate(fitted, tools, _count)
+
+        _anchored.breakdown = _breakdown
+        return _anchored
     return _count
 
 
@@ -34327,6 +34336,8 @@ def _plan_external_compaction(
     plan.cut = plan.covered
     # Sent recall blocks go out again, so they count toward the next summary.
     over = False
+    auto_guarded = False
+    model_key = payload.external_model or payload.model
     if plan.budget is not None:
         sent_tokens, skips_lookup, kept_cost = _sent_recall(plan.current, thread_id, count)
         plain = count(plan.current)
@@ -34336,8 +34347,19 @@ def _plan_external_compaction(
             plan.budget,
             "search_conversation" not in _catalog_names(tools) and not skips_lookup,
         )
+        if (
+            over
+            and plan.auto
+            and force is None
+            and cloud_compaction.suppress_repeated_auto_compaction(
+                thread_id, model_key, plan.prompt_tokens
+            )
+        ):
+            over = False
+            auto_guarded = True
+    tail_tokens = 0
     cut_off = force != "manual" and cloud_compaction.summary_was_cut_off(
-        thread_id, payload.external_model or payload.model
+        thread_id, model_key
     )
     if summarise and (force or over) and cut_off:
         plan.summary_failed = True
@@ -34361,6 +34383,29 @@ def _plan_external_compaction(
         elif over:
             # Nothing older than the newest turn is left to summarise.
             plan.summary_failed = False
+            if force is None:
+                cloud_compaction.remember_ineffective_auto_compaction(
+                    thread_id, model_key, plan.prompt_tokens
+                )
+    breakdown = getattr(count, "breakdown", lambda _messages: {})(plan.current)
+    logger.info(
+        "external_compaction.decision",
+        plain_estimate=breakdown.get("plain_estimate", plan.prompt_tokens),
+        fitted_estimate=plan.prompt_tokens,
+        last_real_prompt_tokens=getattr(anchor, "tokens", None),
+        media_tokens=breakdown.get("media_tokens", 0),
+        tool_tokens=breakdown.get("tool_tokens", 0),
+        budget=plan.budget,
+        window=payload.context_window or plan.context_length,
+        tail_tokens=tail_tokens,
+        covered_messages=plan.covered,
+        covered_digest=record.get("covered_digest") if record else None,
+        trigger_reason=(
+            f"forced_{force}" if force else
+            "ineffective_recompaction_guard" if auto_guarded else
+            "auto_threshold" if over else "below_budget"
+        ),
+    )
     return plan
 
 
@@ -34386,6 +34431,7 @@ async def _finish_external_compaction(
     thread_id = str(payload.thread_id) if payload.thread_id else None
     count = plan.count
     current = plan.current
+    previous_covered = plan.covered
     summary_failed = plan.summary_failed
     summarised_now = False
     if plan.to_summarise:
@@ -34572,6 +34618,25 @@ async def _finish_external_compaction(
         truncation.update(recalled["counts"])
     if truncation is None and refusal is not None:
         truncation = {**refusal, "summary_failed": bool(summary_failed)}
+    if summarised_now and plan.auto and plan.force is None:
+        after_estimate = count(current)
+        newly_covered = max(0, plan.cut - previous_covered)
+        ineffective = newly_covered == 0 or after_estimate >= plan.prompt_tokens * 0.90
+        if ineffective:
+            cloud_compaction.remember_ineffective_auto_compaction(
+                thread_id, payload.external_model or payload.model, after_estimate
+            )
+        else:
+            cloud_compaction.clear_ineffective_auto_compaction(
+                thread_id, payload.external_model or payload.model
+            )
+        logger.info(
+            "external_compaction.summary_effectiveness",
+            before_estimate=plan.prompt_tokens,
+            after_estimate=after_estimate,
+            newly_covered_messages=newly_covered,
+            ineffective=ineffective,
+        )
     return current, truncation, max_tokens
 
 
@@ -36008,6 +36073,31 @@ async def _proxy_to_external_provider(
         _last_fit = fitted
         if truncation and truncation.get("dropped_messages"):
             _external_truncation = truncation
+        fit_counter = _external_token_counter(payload, tools, _usage_anchor)
+        fit_breakdown = getattr(fit_counter, "breakdown", lambda _messages: {})(fitted)
+        fit_budget = plan.budget if plan is not None else None
+        fit_record = plan.record if plan is not None else None
+        logger.debug(
+            "external_compaction.fit_completed",
+            plain_estimate=fit_breakdown.get("plain_estimate"),
+            fitted_estimate=fit_counter(fitted),
+            last_real_prompt_tokens=getattr(_usage_anchor, "tokens", None),
+            media_tokens=fit_breakdown.get("media_tokens", 0),
+            tool_tokens=fit_breakdown.get("tool_tokens", 0),
+            budget=fit_budget,
+            window=payload.context_window or (plan.context_length if plan else None),
+            tail_tokens=cloud_compaction.tail_token_budget(fit_budget) if fit_budget else 0,
+            covered_messages=plan.covered if plan is not None else None,
+            covered_digest=fit_record.get("covered_digest") if fit_record else None,
+            trigger_reason=(
+                "overflow_recovery" if force == "overflow" else
+                f"forced_{force}" if force else
+                "auto_refit" if plan is not None and plan.auto else
+                "context_fit"
+            ),
+            force=force,
+            overflow_recovery=(force == "overflow"),
+        )
         truncation_line = None
         if truncation and truncation.get("dropped_messages") and not _non_stream_custom_responses:
             truncation_line = _context_truncated_sse_chunk(
@@ -36220,6 +36310,9 @@ async def _proxy_to_external_provider(
                     supports_vision = _takes_tool_images,
                     promoted_image_parts = tuple(_external_promoted_parts),
                     served_window = _tool_result_window if managed is None else None,
+                    estimate_context_tokens = _external_token_counter(
+                        payload, external_studio_tools, _usage_anchor
+                    ),
                     max_tokens = _external_max_tokens,
                     loaded_mcp_tools = loaded_mcp_tools,
                 ),
