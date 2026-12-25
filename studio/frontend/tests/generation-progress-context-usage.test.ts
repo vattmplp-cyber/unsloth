@@ -100,6 +100,28 @@ test("the last-turn snapshot is preferred while running but yields to settled st
   assert.equal(liveContextUsage({ ...snapshot, settled: true }), null);
 });
 
+test("the unsaved draft key is a first-class header usage source and can be adopted", () => {
+  const draft = {
+    promptTokens: 4_900,
+    completionTokens: 100,
+    totalTokens: 5_000,
+    contextTokens: 5_000,
+    cachedTokens: 0,
+    modelId: "external:polystrata/model",
+    exact: true,
+    compactions: 2,
+  };
+  const state = {
+    activeThreadId: null,
+    contextUsage: draft,
+    contextUsageByThreadId: { "__default": draft },
+  };
+  assert.equal(selectHeaderContextUsage(state, "__default")?.totalTokens, 5_000);
+  const adopted = carryDraftContextUsageToThread(state.contextUsageByThreadId, "saved-thread", draft);
+  assert.equal(adopted["saved-thread"]?.totalTokens, 5_000);
+  assert.equal(adopted["__default"]?.totalTokens, 5_000);
+});
+
 test("header selector observes per-thread context updates without a reload", () => {
   const oldUsage = {
     promptTokens: 18_000,
@@ -253,6 +275,30 @@ test("context usage stays monotonic across provider turns and prefill resets", (
   ));
   assert.ok(!steps.includes(0));
   assert.ok(!steps.includes(395));
+});
+
+test("a fitted estimate marked compacted also resets the durable base", () => {
+  const compacted = {
+    prefill: null,
+    prefillShown: false,
+    decode: null,
+    contextUsage: {
+      used: 3_500,
+      promptTokens: 3_400,
+      completionTokens: 100,
+      turnIndex: 4,
+      source: "estimated" as const,
+      compacted: true,
+    },
+  };
+  assert.deepEqual(liveContextUsage(compacted, 10_000), {
+    used: 3_500,
+    promptTokens: 3_400,
+    completionTokens: 100,
+    cached: 0,
+    estimated: true,
+    turnIndex: 4,
+  });
 });
 
 test("only an exact provider snapshot marked compacted may lower the durable base", () => {
