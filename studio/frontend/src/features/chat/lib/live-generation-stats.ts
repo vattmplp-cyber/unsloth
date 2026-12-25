@@ -5,6 +5,37 @@ import type { LiveGenerationProgress } from "../stores/chat-runtime-store";
 
 export type GenerationStatsUpdates = "settled" | "realtime";
 
+export type HeaderContextUsageSnapshot = {
+  promptTokens: number;
+  completionTokens: number;
+  totalTokens: number;
+  recountedTokens?: number;
+  contextTokens?: number;
+  cachedTokens: number;
+  cacheWriteTokens?: number;
+  modelId?: string;
+  reasoningKey?: string;
+  estimated?: boolean;
+};
+
+type HeaderContextUsageState = {
+  activeThreadId: string | null;
+  contextUsage: HeaderContextUsageSnapshot | null;
+  contextUsageByThreadId: Record<string, HeaderContextUsageSnapshot>;
+};
+
+/** The thread's keyed snapshot is the durable source shared by live runs and history hydration. */
+export function selectHeaderContextUsage(
+  state: HeaderContextUsageState,
+  threadKey: string,
+): HeaderContextUsageSnapshot | null {
+  if (threadKey === "__default") return state.contextUsage;
+  return (
+    state.contextUsageByThreadId[threadKey] ??
+    (state.activeThreadId === threadKey ? state.contextUsage : null)
+  );
+}
+
 export const GENERATION_STATS_UPDATES: readonly GenerationStatsUpdates[] = [
   "settled",
   "realtime",

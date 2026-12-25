@@ -6641,6 +6641,49 @@ export function createOpenAIStreamAdapter(
       const resumesInsideThought = Boolean(resumedThought) && !continuation?.partial;
       let cumulativeText = continuationPartial;
       const passText = () => cumulativeText.slice(continuationPartial.length);
+      const storeAtRunStart = useChatRuntimeStore.getState();
+      const storedThreadUsage =
+        threadKey === "__default"
+          ? storeAtRunStart.contextUsage
+          : storeAtRunStart.contextUsageByThreadId[threadKey] ??
+            (storeAtRunStart.activeThreadId === threadKey
+              ? storeAtRunStart.contextUsage
+              : null);
+      const storedContextBase =
+        storedThreadUsage?.recountedTokens ??
+        storedThreadUsage?.contextTokens ??
+        storedThreadUsage?.totalTokens ??
+        0;
+      const promptTextEstimate =
+        estimateTokenCount(
+          outboundMessages
+            .map((message) => messageText(message.content))
+            .join("\n"),
+        ) ?? 0;
+      let liveContextPromptTokens = Math.max(storedContextBase, promptTextEstimate);
+      let liveContextCompletionTokens = 0;
+      let liveContextPendingText = "";
+      let lastLiveContextPublishAt = 0;
+      const publishLiveContextEstimate = (
+        text: string,
+        force = false,
+      ): void => {
+        liveContextPendingText += text;
+        const now = Date.now();
+        if (!force && now - lastLiveContextPublishAt < 250) return;
+        if (!liveContextPendingText) return;
+        liveContextCompletionTokens += estimateTokenCount(liveContextPendingText) ?? 0;
+        liveContextPendingText = "";
+        if (liveContextPromptTokens <= 0 && liveContextCompletionTokens <= 0) return;
+        runtime.setLiveContextUsage(liveThreadKey(serverCancel), {
+          used: liveContextPromptTokens + liveContextCompletionTokens,
+          promptTokens: liveContextPromptTokens,
+          completionTokens: liveContextCompletionTokens,
+          turnIndex: 0,
+          source: "estimated",
+        });
+        lastLiveContextPublishAt = now;
+      };
       const priorTiming = continuation?.priorTiming;
       let passSoFar: (() => PriorPassTiming) | null = null;
       const geminiContinuationReplay = (
@@ -7337,6 +7380,10 @@ export function createOpenAIStreamAdapter(
           modelId: params.checkpoint,
           ...(contextReasoningKey ? { reasoningKey: contextReasoningKey } : {}),
         };
+        liveContextPromptTokens =
+          usage.contextTokens ?? usage.totalTokens;
+        liveContextCompletionTokens = 0;
+        liveContextPendingText = "";
         const usageKey = liveThreadKey(serverCancel);
         const usageThreadKey = usageKey === "__default" ? null : usageKey;
         const store = useChatRuntimeStore.getState();
@@ -8394,10 +8441,15 @@ export function createOpenAIStreamAdapter(
                 } else if (update?.phase === "decode") {
                   runtime.setLiveDecode(liveThreadKey(serverCancel), update.decode);
                 } else if (update?.phase === "context_usage") {
-                  runtime.setLiveContextUsage(
-                    liveThreadKey(serverCancel),
-                    update.contextUsage,
-                  );
+                  // Promote the per-provider-turn snapshot into the same keyed store used after reload.
+                  publishContextUsage({
+                    promptTokens: update.contextUsage.promptTokens,
+                    completionTokens: update.contextUsage.completionTokens,
+                    totalTokens: update.contextUsage.used,
+                    contextTokens: update.contextUsage.used,
+                    cachedTokens: 0,
+                    cacheWriteTokens: 0,
+                  });
                 } else if (update?.phase === "compacting") {
                   runtime.setLiveCompacting(liveThreadKey(serverCancel), true);
                 } else if (update?.phase === "compaction_failed") {
@@ -9643,6 +9695,8 @@ export function createOpenAIStreamAdapter(
                 }
               }
               streamedChars += reasoning.length + delta.length;
+              // Include both visible answer text and hidden <think> content in the running estimate.
+              publishLiveContextEstimate(reasoning + delta);
               producedReplyText = true;
               const textEndsInsideThink =
                 parseThink && thinkTags.endsInsideThink();
@@ -9773,6 +9827,8 @@ export function createOpenAIStreamAdapter(
           return parseSourcesFromResult(searchResultText(tc.result));
         });
 
+        // Flush a short final chunk even when the provider does not send usage metadata.
+        publishLiveContextEstimate("", true);
         const meta = serverTimingState.serverMetadata;
         const resolvedTimings = resolveStreamServerTimings(serverTimingState);
         const finalTokenCount =
@@ -9807,6 +9863,18 @@ export function createOpenAIStreamAdapter(
               : {}),
             cachedTokens,
             cacheWriteTokens,
+          });
+        } else if (liveContextPromptTokens > 0 || liveContextCompletionTokens > 0) {
+          // Keep a clearly marked fallback in the durable thread store when usage is unavailable.
+          const estimatedUsed = liveContextPromptTokens + liveContextCompletionTokens;
+          publishContextUsage({
+            promptTokens: liveContextPromptTokens,
+            completionTokens: liveContextCompletionTokens,
+            totalTokens: estimatedUsed,
+            contextTokens: estimatedUsed,
+            cachedTokens: 0,
+            cacheWriteTokens: 0,
+            estimated: true,
           });
         }
 

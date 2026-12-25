@@ -5,62 +5,62 @@
 
 import type { ComponentProps, FC } from "react";
 import { useThrottledLiveGeneration } from "../hooks/use-throttled-live-generation";
-import { liveContextUsage } from "../lib/live-generation-stats";
-import { useChatPreferencesStore } from "../stores/chat-preferences-store";
+import {
+  liveContextUsage,
+  selectHeaderContextUsage,
+} from "../lib/live-generation-stats";
 import { useChatRuntimeStore } from "../stores/chat-runtime-store";
 import { ContextUsageBar } from "./context-usage-bar";
 
 type BarProps = ComponentProps<typeof ContextUsageBar>;
 
-/** Settled mode skips optional live decode figures; explicit provider usage still updates the bar. */
+/** Header reads the same per-thread snapshot as history hydration, plus throttled run progress. */
 export const LiveContextUsageBar: FC<BarProps & { liveThreadKey: string }> = ({
   liveThreadKey,
   ...props
 }) => {
-  const realtime = useChatPreferencesStore(
-    (state) => state.generationStatsUpdates === "realtime",
+  // Do not rely on ChatPage's portal props to propagate a store update: read the keyed snapshot here.
+  const committed = useChatRuntimeStore((state) =>
+    selectHeaderContextUsage(state, liveThreadKey),
   );
-  // Provider usage is an explicit last-turn context snapshot, not optional decode telemetry.
-  // Subscribe directly so it renders in default "settled" mode and bypasses the decode throttle.
-  const liveProgress = useChatRuntimeStore(
-    (state) => state.liveGenerationByThreadId[liveThreadKey],
-  );
-  const reported = liveProgress?.settled ? undefined : liveProgress?.contextUsage;
-  if (reported) {
+  // The header meter is always live; the settled/realtime preference controls optional decode stats elsewhere.
+  const live = useThrottledLiveGeneration(liveThreadKey);
+  const liveUsage = liveContextUsage(live);
+
+  if (liveUsage) {
     return (
       <ContextUsageBar
         {...props}
-        used={reported.used}
-        promptTokens={reported.promptTokens}
-        completionTokens={reported.completionTokens}
-        cached={0}
+        used={liveUsage.used}
+        promptTokens={liveUsage.promptTokens}
+        completionTokens={liveUsage.completionTokens}
+        cached={liveUsage.cached}
         cacheWrites={undefined}
-        estimated={reported.source === "estimated"}
+        estimated={liveUsage.estimated ?? false}
       />
     );
   }
-  return realtime ? (
-    <RealtimeContextUsageBar liveThreadKey={liveThreadKey} {...props} />
-  ) : (
-    <ContextUsageBar {...props} />
-  );
-};
 
-const RealtimeContextUsageBar: FC<BarProps & { liveThreadKey: string }> = ({
-  liveThreadKey,
-  ...props
-}) => {
-  const usage = liveContextUsage(useThrottledLiveGeneration(liveThreadKey));
-  if (!usage) return <ContextUsageBar {...props} />;
+  const promptTokens = committed?.promptTokens ?? props.promptTokens;
+  const completionTokens =
+    committed?.contextTokens !== undefined && promptTokens !== undefined
+      ? Math.max(0, committed.contextTokens - promptTokens)
+      : (committed?.completionTokens ?? props.completionTokens);
+
   return (
     <ContextUsageBar
       {...props}
-      used={usage.used}
-      promptTokens={usage.promptTokens}
-      completionTokens={usage.completionTokens}
-      cached={usage.cached}
-      cacheWrites={undefined}
-      estimated={usage.estimated ?? false}
+      used={
+        committed?.recountedTokens ??
+        committed?.contextTokens ??
+        committed?.totalTokens ??
+        props.used
+      }
+      promptTokens={promptTokens}
+      completionTokens={completionTokens}
+      cached={committed?.cachedTokens ?? props.cached}
+      cacheWrites={committed?.cacheWriteTokens ?? props.cacheWrites}
+      estimated={committed?.estimated ?? props.estimated}
     />
   );
 };
