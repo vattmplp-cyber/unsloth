@@ -78,15 +78,19 @@ export function threadBranchRecords(messages: readonly ThreadMessage[]): BranchR
   }));
 }
 
-function inBranchOrder(branch: readonly Pick<BranchRecord, "id" | "role" | "content">[]) {
+function inBranchOrder(branch: readonly BranchRecord[]) {
   return branch.map(
-    ({ id, role, content }, index) => ({ id, role, content, createdAt: index }) as MessageRecord,
+    ({ id, role, content, metadata }, index) => ({
+      id,
+      role,
+      content,
+      ...(metadata ? { metadata } : {}),
+      createdAt: index,
+    }) as MessageRecord,
   );
 }
 
-function branchTokenEstimate(
-  branch: readonly Pick<BranchRecord, "id" | "role" | "content">[],
-): number | null {
+function branchTokenEstimate(branch: readonly BranchRecord[]): number | null {
   return estimateMessagesTokenCount(inBranchOrder(branch));
 }
 
@@ -142,10 +146,19 @@ export function branchContextUsage(
       ? usage.modelId === checkpoint
       : localWindow != null && localWindow > 0;
     if (!modelMatches || isSummedToolLoopUsage(usage, message.content)) return;
+    const messageCountMatches =
+      usage.messageCount === undefined || usage.messageCount === index + 1;
+    // Provider requests may include transient system messages that aren't persisted as chat rows.
+    // At the saved branch tip the snapshot is still current; revisions continue to guard edits.
+    const isExternalProviderTip =
+      !usage.estimated &&
+      usage.contextTokens !== undefined &&
+      isExternalModelId(checkpoint) &&
+      index === branch.length - 1;
     const current =
       (reasoningKey === undefined || usage.reasoningKey === undefined || isExternalModelId(checkpoint) || usage.reasoningKey === reasoningKey) &&
       (usage.revision ?? 0) === revisions &&
-      (usage.messageCount === undefined || usage.messageCount === index + 1);
+      (messageCountMatches || isExternalProviderTip);
     if (current) {
       anchor = index;
       calibration = null;

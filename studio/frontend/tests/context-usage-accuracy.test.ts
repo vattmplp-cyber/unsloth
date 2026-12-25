@@ -424,3 +424,34 @@ test("a count smaller than its own estimate scales the estimate down instead of 
   empty[3] = { ...empty[3], metadata: { contextUsage: { ...usage(19_000, CLOUD), messageCount: 20, estimatedTokens: 51_000 } } };
   assert.equal(branchContextUsage(empty, CLOUD, null, null)?.totalTokens, 1);
 });
+
+
+test("an exact external-provider snapshot at the branch tip survives a persisted message-count mismatch", () => {
+  const saved = {
+    ...usage(58_000, CLOUD),
+    contextTokens: 58_000,
+    messageCount: 99,
+    revision: 0,
+  };
+  const branch = [
+    row("u1", "user", 1, "question"),
+    row("a1", "assistant", 2, "answer", { contextUsage: saved }),
+  ];
+
+  assert.equal(branchContextUsage(branch, CLOUD, null, null), saved);
+});
+
+test("a changed message revision still invalidates an external-provider snapshot", () => {
+  const saved = {
+    ...usage(58_000, CLOUD),
+    contextTokens: 58_000,
+    messageCount: 99,
+    revision: 0,
+  };
+  const branch = [
+    row("u1", "user", 1, "edited question", { revision: 1 }),
+    row("a1", "assistant", 2, "answer", { contextUsage: saved }),
+  ];
+
+  assert.equal(branchContextUsage(branch, CLOUD, null, null), null);
+});

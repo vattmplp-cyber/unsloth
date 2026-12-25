@@ -7433,15 +7433,9 @@ export function createOpenAIStreamAdapter(
         if (reported.used <= 0) return;
 
         const exactProviderUsage = reported.source === "provider_usage";
-        const mayReplaceWithSmallerCount =
-          reported.compacted === true || contextCompactionPending || !hasKnownContextUsage;
-        const lastDisplayedEstimate =
-          liveContextPromptTokens +
-          Math.max(liveContextCompletionTokens, liveContextDecodeTokens);
-        if (
-          exactProviderUsage &&
-          (reported.used >= lastDisplayedEstimate || mayReplaceWithSmallerCount)
-        ) {
+        if (exactProviderUsage) {
+          // This is the provider's context_tokens snapshot (last prompt + completion), not a
+          // turn-local billing delta. A smaller value is a real context reset after compaction.
           lastProviderTurnContextUsage = {
             promptTokens: reported.promptTokens,
             completionTokens: reported.completionTokens,
@@ -7458,11 +7452,10 @@ export function createOpenAIStreamAdapter(
           });
           return;
         }
-        if (exactProviderUsage) {
-          // Without compaction, a smaller turn-local count cannot erase known conversation usage.
-          return;
-        }
 
+        const lastDisplayedEstimate =
+          liveContextPromptTokens +
+          Math.max(liveContextCompletionTokens, liveContextDecodeTokens);
         const promptTokens = Math.max(liveContextPromptTokens, reported.promptTokens);
         const used = Math.max(
           lastDisplayedEstimate,

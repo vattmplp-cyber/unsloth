@@ -30,12 +30,27 @@ function partChars(part: unknown): number {
   );
 }
 
-export function estimateMessagesTokenCount(
-  records: readonly MessageRecord[] | null | undefined,
+type ContextTruncationMarker = {
+  dropped_messages?: unknown;
+  boundary_messages?: unknown;
+  prompt_tokens_after?: unknown;
+  fits?: unknown;
+  checkpoint_started?: unknown;
+  summarized?: unknown;
+  summary_covered?: unknown;
+};
+
+function positiveTokenCount(value: unknown): number | null {
+  return typeof value === "number" && Number.isFinite(value) && value > 0
+    ? Math.round(value)
+    : null;
+}
+
+function estimateOrderedMessagesTokenCount(
+  records: readonly MessageRecord[],
 ): number | null {
-  if (!records || records.length === 0) return null;
   let chars = 0;
-  for (const record of orderBySelectedBranch(records.slice())) {
+  for (const record of records) {
     const content = record.content as unknown;
     if (typeof content === "string") {
       chars += content.length;
@@ -45,6 +60,60 @@ export function estimateMessagesTokenCount(
     for (const part of content) chars += partChars(part);
   }
   return chars > 0 ? Math.max(1, Math.round(chars / 4)) : null;
+}
+
+function latestCompactionCheckpoint(
+  records: readonly MessageRecord[],
+): { index: number; marker: ContextTruncationMarker } | null {
+  let latest: { index: number; marker: ContextTruncationMarker } | null = null;
+  for (let index = 0; index < records.length; index += 1) {
+    const metadata = records[index]?.metadata;
+    const custom =
+      metadata?.custom && typeof metadata.custom === "object"
+        ? (metadata.custom as Record<string, unknown>)
+        : metadata;
+    const marker = custom?.contextTruncation as ContextTruncationMarker | undefined;
+    if (!marker) continue;
+    const dropped = positiveTokenCount(marker.dropped_messages) ?? 0;
+    const covered = positiveTokenCount(marker.summary_covered) ?? 0;
+    if (
+      dropped > 0 ||
+      covered > 0 ||
+      marker.checkpoint_started === true ||
+      marker.summarized === true
+    ) {
+      latest = { index, marker };
+    }
+  }
+  return latest;
+}
+
+export function estimateMessagesTokenCount(
+  records: readonly MessageRecord[] | null | undefined,
+): number | null {
+  if (!records || records.length === 0) return null;
+  const branch = orderBySelectedBranch(records.slice());
+  const checkpoint = latestCompactionCheckpoint(branch);
+  if (checkpoint) {
+    // prompt_tokens_after is the provider-counted summary + retained prompt at the checkpoint.
+    // Add only the reply and later turns; the old transcript is no longer in the active context.
+    const promptBase = positiveTokenCount(checkpoint.marker.prompt_tokens_after);
+    if (promptBase !== null) {
+      return promptBase + (estimateOrderedMessagesTokenCount(branch.slice(checkpoint.index)) ?? 0);
+    }
+
+    // Legacy checkpoints may lack the prompt baseline. Still exclude the evicted prefix rather
+    // than multiplying the entire archived transcript into a fictitious context size.
+    const boundary = positiveTokenCount(checkpoint.marker.boundary_messages) ??
+      (checkpoint.marker.fits === true
+        ? positiveTokenCount(checkpoint.marker.dropped_messages)
+        : null);
+    if (boundary !== null) {
+      const start = Math.min(boundary, branch.length);
+      return estimateOrderedMessagesTokenCount(branch.slice(start));
+    }
+  }
+  return estimateOrderedMessagesTokenCount(branch);
 }
 
 // Text and Studio-run tool payloads, about 4 characters a token: shown until a loaded model counts the chat exactly.

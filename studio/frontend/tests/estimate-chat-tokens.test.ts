@@ -18,6 +18,7 @@ function record(
   text: string,
   createdAt: number,
   parentId?: string,
+  metadata?: Record<string, unknown>,
 ): MessageRecord {
   return {
     id,
@@ -26,6 +27,7 @@ function record(
     content: [{ type: "text", text }] as MessageRecord["content"],
     createdAt,
     ...(parentId ? { parentId } : {}),
+    ...(metadata ? { metadata } : {}),
   };
 }
 
@@ -48,6 +50,58 @@ test("only the selected branch is counted", () => {
     record("4", "user", "d".repeat(40), 400, "3"),
   ];
   assert.equal(estimateMessagesTokenCount(messages), 40);
+});
+
+
+test("a compacted branch is estimated from the summary baseline and only post-checkpoint messages", () => {
+  const reply = "post-checkpoint reply ".repeat(100);
+  const question = "new question ".repeat(100);
+  const records = [
+    record("1", "user", "old ".repeat(20_000), 1),
+    record("2", "assistant", "old reply ".repeat(20_000), 2),
+    record("3", "user", "old follow-up ".repeat(20_000), 3),
+    record("4", "assistant", "old answer ".repeat(20_000), 4),
+    record("5", "assistant", reply, 5, undefined, {
+      contextTruncation: {
+        dropped_messages: 4,
+        boundary_messages: 4,
+        summary_covered: 4,
+        summarized: true,
+        fits: true,
+        prompt_tokens_after: 58_000,
+      },
+    }),
+    record("6", "user", question, 6),
+  ];
+
+  assert.equal(
+    estimateMessagesTokenCount(records),
+    58_000 + Math.round((reply.length + question.length) / 4),
+  );
+});
+
+test("a legacy compaction checkpoint without prompt token metadata still skips the evicted prefix", () => {
+  const kept = "kept ".repeat(100);
+  const recent = "recent ".repeat(100);
+  const records = [
+    record("1", "user", "old ".repeat(10_000), 1),
+    record("2", "assistant", "old ".repeat(10_000), 2),
+    record("3", "user", "old ".repeat(10_000), 3),
+    record("4", "assistant", "old ".repeat(10_000), 4),
+    record("5", "assistant", kept, 5, undefined, {
+      contextTruncation: {
+        dropped_messages: 4,
+        boundary_messages: 4,
+        fits: true,
+      },
+    }),
+    record("6", "user", recent, 6),
+  ];
+
+  assert.equal(
+    estimateMessagesTokenCount(records),
+    Math.round((kept.length + recent.length) / 4),
+  );
 });
 
 test("the estimate is flagged so a count replaces it", () => {
