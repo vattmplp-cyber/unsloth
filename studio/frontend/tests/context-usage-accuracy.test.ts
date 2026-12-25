@@ -66,6 +66,35 @@ test("a single request's rows describe the context it reports", () => {
   assert.deepEqual(contextUsageRows(null, false), {});
 });
 
+test("an exact external provider context snapshot survives history hydration after reload", () => {
+  const saved = {
+    promptTokens: 57_600,
+    completionTokens: 400,
+    totalTokens: 58_000,
+    contextTokens: 58_000,
+    cachedTokens: 0,
+    modelId: "external:polystrata/model",
+    exact: true,
+    estimated: false,
+    compactions: 6,
+  };
+  const usage = branchContextUsage(
+    [{
+      id: "assistant-tip",
+      role: "assistant",
+      content: [{ type: "text", text: "final answer" }],
+      metadata: { contextUsage: saved },
+    }],
+    "external:polystrata/model",
+    null,
+    null,
+  );
+  assert.deepEqual(usage, saved);
+  assert.equal(usage?.estimated, false);
+  assert.equal(usage?.contextTokens, 58_000);
+  assert.equal(usage?.compactions, 6);
+});
+
 test("a local tool loop's rows show the last pass's reply, not every pass's", () => {
   assert.deepEqual(
     contextUsageRows({ promptTokens: 625, completionTokens: 150, contextTokens: 654, cachedTokens: 500 }, false),
