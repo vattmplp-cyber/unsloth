@@ -3099,6 +3099,51 @@ export {
   wantsDownloadManagerStaging,
 } from "../utils/model-download-staging";
 
+type ExternalContextWindowRecord = { window: number; displayOnly: boolean };
+
+const EXTERNAL_CONTEXT_WINDOWS_STORAGE_KEY = "unsloth_chat_external_context_windows_v1";
+
+function loadExternalContextWindows(): Record<string, ExternalContextWindowRecord> {
+  if (typeof window === "undefined") return {};
+  try {
+    const parsed = JSON.parse(
+      window.localStorage.getItem(EXTERNAL_CONTEXT_WINDOWS_STORAGE_KEY) ?? "{}",
+    ) as Record<string, unknown>;
+    const result: Record<string, ExternalContextWindowRecord> = {};
+    for (const [key, value] of Object.entries(parsed)) {
+      if (!value || typeof value !== "object") continue;
+      const entry = value as { window?: unknown; displayOnly?: unknown };
+      if (
+        typeof entry.window === "number" &&
+        Number.isFinite(entry.window) &&
+        entry.window > 0
+      ) {
+        result[key] = {
+          window: Math.floor(entry.window),
+          displayOnly: entry.displayOnly === true,
+        };
+      }
+    }
+    return result;
+  } catch {
+    return {};
+  }
+}
+
+function saveExternalContextWindows(
+  value: Record<string, ExternalContextWindowRecord>,
+): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(
+      EXTERNAL_CONTEXT_WINDOWS_STORAGE_KEY,
+      JSON.stringify(value),
+    );
+  } catch {
+    // The runtime cache remains usable when browser storage is unavailable.
+  }
+}
+
 type ContextUsageSnapshot = {
   promptTokens: number;
   completionTokens: number;
@@ -3115,6 +3160,8 @@ type ContextUsageSnapshot = {
   estimated?: boolean;
   exact?: boolean;
   compactions?: number;
+  contextWindow?: number;
+  contextWindowDisplayOnly?: boolean;
 };
 
 type ThreadRunOwner = {
@@ -5582,7 +5629,7 @@ export const useChatRuntimeStore = create<ChatRuntimeStore>((set, get) => ({
   pendingImageEditReference: null,
   contextUsage: null,
   contextUsageByThreadId: {},
-  externalContextWindows: {},
+  externalContextWindows: loadExternalContextWindows(),
   modelLoading: false,
   loadingModelPick: null,
   activeLoadId: null,
@@ -7959,16 +8006,16 @@ export const useChatRuntimeStore = create<ChatRuntimeStore>((set, get) => ({
       if (window === null) {
         if (!known) return state;
         const { [checkpoint]: _cleared, ...rest } = state.externalContextWindows;
+        saveExternalContextWindows(rest);
         return { externalContextWindows: rest };
       }
-      return known?.window === window && known.displayOnly === displayOnly
-        ? state
-        : {
-            externalContextWindows: {
-              ...state.externalContextWindows,
-              [checkpoint]: { window, displayOnly },
-            },
-          };
+      if (known?.window === window && known.displayOnly === displayOnly) return state;
+      const next = {
+        ...state.externalContextWindows,
+        [checkpoint]: { window, displayOnly },
+      };
+      saveExternalContextWindows(next);
+      return { externalContextWindows: next };
     }),
   setThreadContextUsage: (threadId, usage) =>
     set((state) => {
