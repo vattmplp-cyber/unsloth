@@ -6663,6 +6663,11 @@ export function createOpenAIStreamAdapter(
       let liveContextPromptTokens = Math.max(storedContextBase, promptTextEstimate);
       let liveContextCompletionTokens = 0;
       let liveContextPendingText = "";
+      let lastProviderTurnContextUsage: {
+        promptTokens: number;
+        completionTokens: number;
+        used: number;
+      } | null = null;
       let lastLiveContextPublishAt = 0;
       const publishLiveContextEstimate = (
         text: string,
@@ -8419,6 +8424,11 @@ export function createOpenAIStreamAdapter(
                   typeof completion_tokens === "number" &&
                   typeof context_tokens === "number"
                 ) {
+                  lastProviderTurnContextUsage = {
+                    promptTokens: prompt_tokens,
+                    completionTokens: completion_tokens,
+                    used: context_tokens,
+                  };
                   publishContextUsage({
                     promptTokens: prompt_tokens,
                     completionTokens: completion_tokens,
@@ -8441,6 +8451,12 @@ export function createOpenAIStreamAdapter(
                 } else if (update?.phase === "decode") {
                   runtime.setLiveDecode(liveThreadKey(serverCancel), update.decode);
                 } else if (update?.phase === "context_usage") {
+                  // This is the exact latest provider turn, not the cumulative usage footer.
+                  lastProviderTurnContextUsage = {
+                    promptTokens: update.contextUsage.promptTokens,
+                    completionTokens: update.contextUsage.completionTokens,
+                    used: update.contextUsage.used,
+                  };
                   // Promote the per-provider-turn snapshot into the same keyed store used after reload.
                   publishContextUsage({
                     promptTokens: update.contextUsage.promptTokens,
@@ -9848,7 +9864,16 @@ export function createOpenAIStreamAdapter(
           0;
         const cacheWriteTokens = usageCacheWriteTokens(meta?.usage);
 
-        if (
+        if (lastProviderTurnContextUsage) {
+          publishContextUsage({
+            promptTokens: lastProviderTurnContextUsage.promptTokens,
+            completionTokens: lastProviderTurnContextUsage.completionTokens,
+            totalTokens: lastProviderTurnContextUsage.used,
+            contextTokens: lastProviderTurnContextUsage.used,
+            cachedTokens,
+            cacheWriteTokens,
+          });
+        } else if (
           meta?.usage &&
           typeof meta.usage.prompt_tokens === "number" &&
           typeof meta.usage.completion_tokens === "number" &&
@@ -10029,6 +10054,55 @@ export function createOpenAIStreamAdapter(
           ...sourceParts,
           ...documentCitationParts,
         ];
+        const finalContextUsage = lastProviderTurnContextUsage
+          ? {
+              promptTokens: lastProviderTurnContextUsage.promptTokens,
+              completionTokens: lastProviderTurnContextUsage.completionTokens,
+              totalTokens: lastProviderTurnContextUsage.used,
+              contextTokens: lastProviderTurnContextUsage.used,
+              cachedTokens,
+              cacheWriteTokens,
+              modelId: params.checkpoint,
+              ...(contextReasoningKey ? { reasoningKey: contextReasoningKey } : {}),
+              ...contextUsageMarkers([
+                ...threadBranchRecords(rawMessages),
+                { id: "", role: "assistant", content: finalContent },
+              ]),
+            }
+          : meta?.usage
+            ? {
+                promptTokens: meta.usage.prompt_tokens,
+                completionTokens: meta.usage.completion_tokens,
+                totalTokens: meta.usage.total_tokens,
+                ...(typeof meta.usage.context_tokens === "number"
+                  ? { contextTokens: meta.usage.context_tokens }
+                  : {}),
+                cachedTokens,
+                cacheWriteTokens,
+                modelId: params.checkpoint,
+                ...(contextReasoningKey ? { reasoningKey: contextReasoningKey } : {}),
+                ...contextUsageMarkers([
+                  ...threadBranchRecords(rawMessages),
+                  { id: "", role: "assistant", content: finalContent },
+                ]),
+              }
+            : liveContextPromptTokens > 0 || liveContextCompletionTokens > 0
+              ? {
+                  promptTokens: liveContextPromptTokens,
+                  completionTokens: liveContextCompletionTokens,
+                  totalTokens: liveContextPromptTokens + liveContextCompletionTokens,
+                  contextTokens: liveContextPromptTokens + liveContextCompletionTokens,
+                  cachedTokens: 0,
+                  cacheWriteTokens: 0,
+                  modelId: params.checkpoint,
+                  estimated: true,
+                  ...(contextReasoningKey ? { reasoningKey: contextReasoningKey } : {}),
+                  ...contextUsageMarkers([
+                    ...threadBranchRecords(rawMessages),
+                    { id: "", role: "assistant", content: finalContent },
+                  ]),
+                }
+              : undefined;
         const finalIncompleteReason =
           resolveIncompleteReason(incompleteReason, contextWindowExceeded) ??
           (quoteCut ? "quote_cut" : null) ??
@@ -10066,24 +10140,7 @@ export function createOpenAIStreamAdapter(
               anthropicRefusal: anthropicRefusalSeen || undefined,
               serverTimings: finalServerTimings ?? undefined,
               stopReason: lastFinishReason ?? undefined,
-              contextUsage: meta?.usage
-                ? {
-                    promptTokens: meta.usage.prompt_tokens,
-                    completionTokens: meta.usage.completion_tokens,
-                    totalTokens: meta.usage.total_tokens,
-                    ...(typeof meta.usage.context_tokens === "number"
-                      ? { contextTokens: meta.usage.context_tokens }
-                      : {}),
-                    cachedTokens,
-                    cacheWriteTokens,
-                    modelId: params.checkpoint,
-                    ...(contextReasoningKey ? { reasoningKey: contextReasoningKey } : {}),
-                    ...contextUsageMarkers([
-                      ...threadBranchRecords(rawMessages),
-                      { id: "", role: "assistant", content: finalContent },
-                    ]),
-                  }
-                : undefined,
+              contextUsage: finalContextUsage,
               responseDetails: buildResponseDetails(finishedAt),
               modelStamp,
               timing: finalTiming,
