@@ -2586,6 +2586,42 @@ def test_provider_usage_can_drop_only_on_the_turn_after_provider_compaction(exec
     assert [event["compacted"] for event in context] == [False, True]
 
 
+def test_estimated_provider_turn_can_shrink_after_native_compaction(executed):
+    transport = FakeTransport(
+        [
+            [
+                _sse({}, _toolEvent = {
+                    "type": "compaction_block",
+                    "encrypted_content": "opaque-compacted-context",
+                }),
+                _sse({"tool_calls": [_call_delta(0, "call_1", "web_search", '{"query":"after compact"}')]}),
+                _sse(finish = "tool_calls"),
+                _usage_only(18_000, 0),
+                _DONE,
+            ],
+            [
+                _sse({"content": "short post-compaction answer"}),
+                _sse(finish = "stop"),
+                _DONE,
+            ],
+        ],
+        heals = False,
+    )
+    transport.sanitizes_provider_frames = True
+    lines = _run(transport, estimate_context_tokens=lambda messages: 4_000)
+    context = [
+        event for event in _events(lines, "generation_progress")
+        if event.get("phase") == "context_usage"
+    ]
+
+    assert len(context) == 2
+    assert context[0]["context_used_tokens"] == 18_000
+    assert context[1]["source"] == "estimated"
+    assert context[1]["compacted"] is True
+    assert context[1]["context_used_tokens"] < 18_000
+    assert context[1]["context_used_tokens"] >= 4_000
+
+
 def test_completion_only_provider_usage_keeps_the_previous_prompt_base(executed):
     transport = FakeTransport(
         [
