@@ -6669,6 +6669,12 @@ export function createOpenAIStreamAdapter(
         completionTokens: number;
         used: number;
       } | null = null;
+      let lastPersistedTurnContextUsage: {
+        promptTokens: number;
+        completionTokens: number;
+        used: number;
+        exact: boolean;
+      } | null = null;
       let hasKnownContextUsage = Boolean(storedThreadUsage && storedContextBase > 0);
       let contextCompactionPending = false;
       let sawTurnContextUsage = false;
@@ -6831,17 +6837,17 @@ export function createOpenAIStreamAdapter(
             }
           : {};
       };
-      const persistedProviderTurnUsage = () => lastProviderTurnContextUsage
+      const persistedTurnContextUsage = () => lastPersistedTurnContextUsage
         ? {
-            promptTokens: lastProviderTurnContextUsage.promptTokens,
-            completionTokens: lastProviderTurnContextUsage.completionTokens,
-            totalTokens: lastProviderTurnContextUsage.used,
-            contextTokens: lastProviderTurnContextUsage.used,
+            promptTokens: lastPersistedTurnContextUsage.promptTokens,
+            completionTokens: lastPersistedTurnContextUsage.completionTokens,
+            totalTokens: lastPersistedTurnContextUsage.used,
+            contextTokens: lastPersistedTurnContextUsage.used,
             cachedTokens,
             cacheWriteTokens,
             modelId: params.checkpoint,
-            exact: true,
-            estimated: false,
+            exact: lastPersistedTurnContextUsage.exact,
+            estimated: !lastPersistedTurnContextUsage.exact,
             compactions: persistedCompactionCount(),
             ...persistedContextWindow(),
             ...(contextReasoningKey ? { reasoningKey: contextReasoningKey } : {}),
@@ -6856,8 +6862,8 @@ export function createOpenAIStreamAdapter(
         contextTruncation,
         compactionMarkers,
         // Save the last finished provider-turn snapshot with each subsequent message yield.
-        ...(persistedProviderTurnUsage()
-          ? { contextUsage: persistedProviderTurnUsage() }
+        ...(persistedTurnContextUsage()
+          ? { contextUsage: persistedTurnContextUsage() }
           : {}),
         providerCompaction,
         providerCompactionAfterToolCalls,
@@ -7475,10 +7481,17 @@ export function createOpenAIStreamAdapter(
         // is estimated or rejected as a smaller un-compacted count, final metadata
         // must retain the current estimate rather than resurrecting the prior turn.
         lastProviderTurnContextUsage = null;
+        lastPersistedTurnContextUsage = null;
         if (reported.compacted === true) contextCompactionPending = false;
         if (reported.used <= 0) return;
 
         const exactProviderUsage = reported.source === "provider_usage";
+        lastPersistedTurnContextUsage = {
+          promptTokens: reported.promptTokens,
+          completionTokens: reported.completionTokens,
+          used: reported.used,
+          exact: exactProviderUsage,
+        };
         if (exactProviderUsage) {
           // This is the provider's context_tokens snapshot (last prompt + completion), not a
           // turn-local billing delta. A smaller value is a real context reset after compaction.
@@ -8462,6 +8475,12 @@ export function createOpenAIStreamAdapter(
                     sawTurnContextUsage = true;
                     turnContextUsageSeen = true;
                     lastProviderTurnContextUsage = null;
+                    lastPersistedTurnContextUsage = {
+                      promptTokens: compactedPromptTokens,
+                      completionTokens: 0,
+                      used: compactedPromptTokens,
+                      exact: false,
+                    };
                     liveContextPromptTokens = compactedPromptTokens;
                     liveContextCompletionTokens = 0;
                     liveContextDecodeTokens = 0;
