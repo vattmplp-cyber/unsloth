@@ -18,6 +18,36 @@ export type HeaderContextUsageSnapshot = {
   estimated?: boolean;
 };
 
+/** Carries the visible draft's last snapshot into the remote thread created for its first turn. */
+export function carryDraftContextUsageToThread(
+  byThreadId: Record<string, HeaderContextUsageSnapshot>,
+  threadId: string,
+  draftUsage: HeaderContextUsageSnapshot | null | undefined,
+): Record<string, HeaderContextUsageSnapshot> {
+  if (!draftUsage || byThreadId[threadId]) return byThreadId;
+  return { ...byThreadId, [threadId]: draftUsage };
+}
+
+/** Re-keys live generation data when assistant-ui replaces its draft key with a remote thread id. */
+export function moveThreadMapEntry<T>(
+  byThreadId: Record<string, T>,
+  fromThreadId: string,
+  toThreadId: string,
+): Record<string, T> {
+  const entry = byThreadId[fromThreadId];
+  if (
+    fromThreadId === toThreadId ||
+    entry === undefined ||
+    byThreadId[toThreadId] !== undefined
+  ) {
+    return byThreadId;
+  }
+  const next = { ...byThreadId };
+  delete next[fromThreadId];
+  next[toThreadId] = entry;
+  return next;
+}
+
 type HeaderContextUsageState = {
   activeThreadId: string | null;
   contextUsage: HeaderContextUsageSnapshot | null;

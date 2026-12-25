@@ -123,7 +123,11 @@ import {
 import { useDocumentFlag } from "@/lib/document-flag";
 import { ggufOnManagedEngine } from "@/lib/managed-engine";
 import { chatModelLoaded } from "./lib/chat-model-loaded";
-import { hasKnownContextWindow } from "./lib/context-window-known";
+import {
+  hasKnownContextWindow,
+  resolveHeaderContextWindow,
+  shouldRenderContextUsageBar,
+} from "./lib/context-window-known";
 import { isDownloadCancelled } from "@/lib/native-files";
 import { toast } from "@/lib/toast";
 import { MODAL_SURFACE, useSurfaceRef } from "@/lib/surface-registry";
@@ -3465,6 +3469,14 @@ export function ChatPage({
         ?.contextLength ?? null)
     );
   }, [activeExternalProviderType, inferenceCheckpoint, reportedExternalWindow]);
+  const headerContextWindow = resolveHeaderContextWindow({
+    isExternalModel,
+    cloudContextWindow,
+    loadedContextLength,
+    loadedContextKnown: contextWindowKnown,
+    configuredContextWindow:
+      activeModelConfig?.customContextLength ?? activeModelConfig?.maxSeqLength ?? null,
+  });
   const connectionAutoCompactPercent = isExternalModel
     ? autoCompactPercentForModel(
         activeExternalProvider,
@@ -5688,10 +5700,13 @@ export function ChatPage({
             ) : null}
           </div>
           <div data-wallpaper-chrome-controls="" data-chat-header-actions="" className="pointer-events-auto ml-auto flex min-w-min max-w-max grow basis-0 items-center gap-1 *:shrink-0">
-            {showContextWindowUsage &&
-            (view.mode === "single" ||
-              (view.mode === "project" && activeThreadId != null)) &&
-            (contextUsage || contextWindowKnown) ? (
+            {shouldRenderContextUsageBar({
+              enabled: showContextWindowUsage,
+              singleChat: view.mode === "single",
+              projectChatHasThread: view.mode === "project" && activeThreadId != null,
+              hasContextUsage: contextUsage !== null,
+              contextWindow: headerContextWindow,
+            }) ? (
               <div ref={setContextMeterHost} className="contents" />
             ) : null}
             {view.mode === "single" && incognito ? (
@@ -5859,8 +5874,8 @@ export function ChatPage({
                             </Suspense>
                           )}
                           compactUnknownAsIcon={view.mode === "single"}
-                          used={contextUsage?.recountedTokens ?? contextUsage?.contextTokens ?? contextUsage?.totalTokens ?? null}
-                          total={isExternalModel ? cloudContextWindow : loadedContextLength}
+                          used={contextUsage?.recountedTokens ?? contextUsage?.contextTokens ?? contextUsage?.totalTokens ?? 0}
+                          total={headerContextWindow}
                           cloud={isExternalModel}
                           compactAt={isExternalModel ? cloudCompactionThreshold : localCompactAt}
                           cached={usageRows.cached}
@@ -5887,7 +5902,7 @@ export function ChatPage({
                             breakdownInScope(contextBreakdownKey, breakdownScope) &&
                             contextBreakdown.used ===
                               (contextUsage?.recountedTokens ?? contextUsage?.contextTokens ?? contextUsage?.totalTokens ?? null) &&
-                            contextBreakdown.window === (isExternalModel ? cloudContextWindow : loadedContextLength)
+                            contextBreakdown.window === headerContextWindow
                               ? contextBreakdown
                               : null
                           }

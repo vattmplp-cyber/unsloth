@@ -12,9 +12,18 @@ const { readGenerationProgress } = await import(
   "../src/features/chat/lib/generation-progress.ts"
 );
 const {
+  carryDraftContextUsageToThread,
   liveContextUsage,
+  moveThreadMapEntry,
   selectHeaderContextUsage,
 } = await import("../src/features/chat/lib/live-generation-stats.ts");
+const {
+  resolveHeaderContextWindow,
+  shouldRenderContextUsageBar,
+} = await import("../src/features/chat/lib/context-window-known.ts");
+const { deriveContextUsageBar } = await import(
+  "../src/features/chat/lib/context-usage-bar-state.ts"
+);
 
 test("provider context_usage frames keep only the latest turn snapshot", () => {
   assert.deepEqual(
@@ -292,5 +301,176 @@ test("provider context_usage parser preserves the compaction authorization bit",
         compacted: true,
       },
     },
+  );
+});
+
+
+test("New Chat shows its known 120k window immediately and keeps live usage through two tool turns and save", () => {
+  const window = resolveHeaderContextWindow({
+    isExternalModel: true,
+    cloudContextWindow: 120_000,
+    loadedContextLength: null,
+    loadedContextKnown: false,
+    configuredContextWindow: null,
+  });
+  assert.equal(window, 120_000);
+
+  // New Chat has no provider snapshot yet, but the selected model's catalog window is enough
+  // to mount the header bar and render a real zero, not a missing widget or an em dash.
+  assert.equal(
+    shouldRenderContextUsageBar({
+      enabled: true,
+      singleChat: true,
+      projectChatHasThread: false,
+      hasContextUsage: false,
+      contextWindow: window,
+    }),
+    true,
+  );
+  const initialFace = deriveContextUsageBar(
+    { used: 0, total: window },
+    () => "label",
+  );
+  assert.equal(initialFace?.face, "0 / 120.0k");
+
+  // The first stream belongs to the draft key until assistant-ui creates the remote thread.
+  const steps = [
+    liveContextUsage(
+      { prefill: { processed: 0, total: null, cached: 0, tokPerS: null, elapsedMs: 0, fit: null }, prefillShown: false, decode: null },
+      0,
+    )?.used ?? 0,
+    liveContextUsage(
+      {
+        prefill: null,
+        prefillShown: false,
+        decode: null,
+        contextUsage: {
+          used: 5_600,
+          promptTokens: 5_000,
+          completionTokens: 600,
+          turnIndex: 1,
+          source: "estimated" as const,
+        },
+      },
+      0,
+    )?.used,
+    liveContextUsage(
+      { prefill: { processed: 0, total: null, cached: 0, tokPerS: null, elapsedMs: 0, fit: null }, prefillShown: false, decode: null },
+      5_600,
+    )?.used,
+    liveContextUsage(
+      {
+        prefill: null,
+        prefillShown: false,
+        decode: null,
+        contextUsage: {
+          used: 8_300,
+          promptTokens: 7_600,
+          completionTokens: 700,
+          turnIndex: 2,
+          source: "estimated" as const,
+        },
+      },
+      5_600,
+    )?.used,
+    liveContextUsage(
+      { prefill: { processed: 0, total: null, cached: 0, tokPerS: null, elapsedMs: 0, fit: null }, prefillShown: false, decode: null },
+      8_300,
+    )?.used,
+    liveContextUsage(
+      {
+        prefill: null,
+        prefillShown: false,
+        decode: null,
+        contextUsage: {
+          used: 11_200,
+          promptTokens: 10_200,
+          completionTokens: 1_000,
+          turnIndex: 2,
+          source: "provider_usage" as const,
+        },
+      },
+      8_300,
+    )?.used,
+  ];
+  assert.deepEqual(steps, [0, 5_600, 5_600, 8_300, 8_300, 11_200]);
+  assert.ok(steps.every((value, index) =>
+    value !== undefined && (index === 0 || value >= steps[index - 1]!),
+  ));
+
+  const draftUsage = {
+    promptTokens: 10_200,
+    completionTokens: 1_000,
+    totalTokens: 11_200,
+    contextTokens: 11_200,
+    cachedTokens: 0,
+    modelId: "external:provider/model",
+  };
+  const draftByThreadId = { "other-thread": {
+    promptTokens: 900,
+    completionTokens: 100,
+    totalTokens: 1_000,
+    cachedTokens: 0,
+    modelId: "other-model",
+  } };
+  const savedByThreadId = carryDraftContextUsageToThread(
+    draftByThreadId,
+    "saved-thread",
+    draftUsage,
+  );
+  assert.equal(savedByThreadId["saved-thread"]?.totalTokens, 11_200);
+  assert.equal(savedByThreadId["other-thread"]?.totalTokens, 1_000);
+
+  const draftLive = {
+    prefill: { processed: 10_200, total: 10_200, cached: 0, tokPerS: null, elapsedMs: 0, fit: null },
+    prefillShown: true,
+    decode: { tokens: 1_000, tokPerS: 20, draftN: null, draftAccepted: null },
+    contextUsage: {
+      used: 11_200,
+      promptTokens: 10_200,
+      completionTokens: 1_000,
+      turnIndex: 2,
+      source: "provider_usage" as const,
+    },
+  };
+  const liveByThreadId = moveThreadMapEntry(
+    { "__default": draftLive },
+    "__default",
+    "saved-thread",
+  );
+  assert.equal(liveByThreadId["__default"], undefined);
+  assert.equal(liveContextUsage(liveByThreadId["saved-thread"], 8_300)?.used, 11_200);
+
+  const savedState = {
+    activeThreadId: "saved-thread",
+    contextUsage: draftUsage,
+    contextUsageByThreadId: savedByThreadId,
+  };
+  assert.equal(
+    selectHeaderContextUsage(savedState, "saved-thread")?.totalTokens,
+    11_200,
+  );
+});
+
+test("known local draft context uses its selected pin, not the outgoing resident model", () => {
+  assert.equal(
+    resolveHeaderContextWindow({
+      isExternalModel: false,
+      cloudContextWindow: null,
+      loadedContextLength: 32_768,
+      loadedContextKnown: false,
+      configuredContextWindow: 120_000,
+    }),
+    120_000,
+  );
+  assert.equal(
+    resolveHeaderContextWindow({
+      isExternalModel: false,
+      cloudContextWindow: null,
+      loadedContextLength: 120_000,
+      loadedContextKnown: true,
+      configuredContextWindow: 32_768,
+    }),
+    120_000,
   );
 });

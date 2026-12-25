@@ -170,6 +170,10 @@ import {
 } from "../utils/model-lifecycle-gate";
 import { shouldAdvanceQueuedSettingsEpoch } from "../utils/queued-settings-epoch";
 import { prefillLabelShown, withPrefillFit } from "../lib/generation-progress";
+import {
+  carryDraftContextUsageToThread,
+  moveThreadMapEntry,
+} from "../lib/live-generation-stats";
 import { adoptFirstTurnConfirmations } from "../utils/adopt-first-turn-confirmations";
 import type { MmprojFallbackReason } from "../types/api";
 import type {
@@ -6074,12 +6078,10 @@ export const useChatRuntimeStore = create<ChatRuntimeStore>((set, get) => ({
         map: Record<string, T>,
         name: keyof ChatRuntimeStore,
       ) => {
-        const entry = map[key];
-        if (entry === undefined || map[threadId] !== undefined) return;
-        const next = { ...map };
-        delete next[key];
-        next[threadId] = entry;
-        (moved as Record<string, unknown>)[name as string] = next;
+        const next = moveThreadMapEntry(map, key, threadId);
+        if (next !== map) {
+          (moved as Record<string, unknown>)[name as string] = next;
+        }
       };
       move(state.runningByThreadId, "runningByThreadId");
       move(state.localRunByThreadId, "localRunByThreadId");
@@ -6345,8 +6347,29 @@ export const useChatRuntimeStore = create<ChatRuntimeStore>((set, get) => ({
         flushThreadScopedSettingsWrite();
       }
       if (activeThreadId) chatFullAccessDecidedSinceOpen.delete(activeThreadId);
+
+      // The draft has no durable thread key yet, so setContextUsage() only updates the
+      // visible snapshot. When assistant-ui materializes its first remote id, seed that
+      // thread's keyed entry before switching the header selector to it.
+      const draftUsage =
+        options?.fromDraft && options?.draftMaterialized && activeThreadId !== null
+          ? state.contextUsage
+          : null;
+      const matchingDraftUsage =
+        draftUsage &&
+        (!draftUsage.modelId || draftUsage.modelId === state.params.checkpoint)
+          ? draftUsage
+          : null;
+      const nextContextUsageByThreadId =
+        activeThreadId !== null && matchingDraftUsage
+          ? carryDraftContextUsageToThread(
+              state.contextUsageByThreadId,
+              activeThreadId,
+              matchingDraftUsage,
+            )
+          : state.contextUsageByThreadId;
       const own = activeThreadId
-        ? (state.contextUsageByThreadId[activeThreadId] ?? null)
+        ? (nextContextUsageByThreadId[activeThreadId] ?? null)
         : null;
       return {
         ...chatFullAccessPermissionPatch(state, state.chatFullAccessGrants, activeThreadId),
@@ -6357,6 +6380,7 @@ export const useChatRuntimeStore = create<ChatRuntimeStore>((set, get) => ({
           : {}),
         chatFullAccessPendingRunId: null,
         activeThreadEpoch: state.activeThreadEpoch + 1,
+        contextUsageByThreadId: nextContextUsageByThreadId,
         contextUsage:
           own && own.modelId && own.modelId !== state.params.checkpoint ? null : own,
       };
