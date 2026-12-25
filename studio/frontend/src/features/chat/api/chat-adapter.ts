@@ -7486,13 +7486,13 @@ export function createOpenAIStreamAdapter(
         if (reported.used <= 0) return;
 
         const exactProviderUsage = reported.source === "provider_usage";
-        lastPersistedTurnContextUsage = {
-          promptTokens: reported.promptTokens,
-          completionTokens: reported.completionTokens,
-          used: reported.used,
-          exact: exactProviderUsage,
-        };
         if (exactProviderUsage) {
+          lastPersistedTurnContextUsage = {
+            promptTokens: reported.promptTokens,
+            completionTokens: reported.completionTokens,
+            used: reported.used,
+            exact: true,
+          };
           // This is the provider's context_tokens snapshot (last prompt + completion), not a
           // turn-local billing delta. A smaller value is a real context reset after compaction.
           lastProviderTurnContextUsage = {
@@ -7526,6 +7526,12 @@ export function createOpenAIStreamAdapter(
           promptTokens,
           used - reported.completionTokens,
         );
+        lastPersistedTurnContextUsage = {
+          promptTokens: effectivePromptTokens,
+          completionTokens: Math.max(0, used - effectivePromptTokens),
+          used,
+          exact: false,
+        };
         publishContextUsage({
           promptTokens: effectivePromptTokens,
           completionTokens: Math.max(0, used - effectivePromptTokens),
