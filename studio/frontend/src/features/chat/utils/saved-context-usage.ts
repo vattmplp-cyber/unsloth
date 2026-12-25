@@ -22,6 +22,8 @@ export type BranchContextUsage = {
   estimatedTokens?: number;
   revision?: number;
   estimated?: boolean;
+  exact?: boolean;
+  compactions?: number;
 };
 
 export function isSummedToolLoopUsage(
@@ -198,6 +200,8 @@ export function sameContextUsage(
     shown.cachedTokens === usage.cachedTokens &&
     shown.cacheWriteTokens === usage.cacheWriteTokens &&
     shown.reasoningKey === usage.reasoningKey &&
-    shown.modelId === (usage.modelId ?? checkpoint)
+    shown.modelId === (usage.modelId ?? checkpoint) &&
+    shown.exact === usage.exact &&
+    shown.compactions === usage.compactions
   );
 }
