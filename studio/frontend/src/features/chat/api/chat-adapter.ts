@@ -6822,6 +6822,15 @@ export function createOpenAIStreamAdapter(
         );
         return historyCount + currentMarkers + (providerCompaction ? 1 : 0);
       };
+      const persistedContextWindow = () => {
+        const known = useChatRuntimeStore.getState().externalContextWindows[params.checkpoint];
+        return known
+          ? {
+              contextWindow: known.window,
+              contextWindowDisplayOnly: known.displayOnly,
+            }
+          : {};
+      };
       const persistedProviderTurnUsage = () => lastProviderTurnContextUsage
         ? {
             promptTokens: lastProviderTurnContextUsage.promptTokens,
@@ -6834,6 +6843,7 @@ export function createOpenAIStreamAdapter(
             exact: true,
             estimated: false,
             compactions: persistedCompactionCount(),
+            ...persistedContextWindow(),
             ...(contextReasoningKey ? { reasoningKey: contextReasoningKey } : {}),
           }
         : undefined;
@@ -8548,8 +8558,9 @@ export function createOpenAIStreamAdapter(
                 } =
                   liveContext ?? {};
                 if (
-                  (context_window === null ||
-                    (typeof context_window === "number" && context_window > 0)) &&
+                  typeof context_window === "number" &&
+                  Number.isFinite(context_window) &&
+                  context_window > 0 &&
                   isExternalModelId(params.checkpoint)
                 ) {
                   useChatRuntimeStore
@@ -10256,6 +10267,7 @@ export function createOpenAIStreamAdapter(
               exact: true,
               estimated: false,
               compactions: persistedCompactionCount(),
+              ...persistedContextWindow(),
               ...(contextReasoningKey ? { reasoningKey: contextReasoningKey } : {}),
               ...contextUsageMarkers([
                 ...threadBranchRecords(rawMessages),
@@ -10284,6 +10296,7 @@ export function createOpenAIStreamAdapter(
                   exact: false,
                   estimated: true,
                   compactions: persistedCompactionCount(),
+                  ...persistedContextWindow(),
                   ...(contextReasoningKey ? { reasoningKey: contextReasoningKey } : {}),
                   ...contextUsageMarkers([
                     ...threadBranchRecords(rawMessages),
