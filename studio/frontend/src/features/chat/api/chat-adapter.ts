@@ -8439,6 +8439,33 @@ export function createOpenAIStreamAdapter(
                 runtime.setLiveCompacting(liveThreadKey(serverCancel), false);
                 if (promptWasShortened(chunk.context_truncated)) {
                   contextCompactionPending = true;
+                  const compactedPromptTokens =
+                    typeof chunk.context_truncated.prompt_tokens_after === "number" &&
+                    Number.isFinite(chunk.context_truncated.prompt_tokens_after) &&
+                    chunk.context_truncated.prompt_tokens_after > 0
+                      ? Math.floor(chunk.context_truncated.prompt_tokens_after)
+                      : 0;
+                  if (compactedPromptTokens > 0) {
+                    // A Studio summary is a real checkpoint even when the provider omits usage.
+                    // Publish its fitted prompt as the new base immediately, then refine it with
+                    // the next provider-turn snapshot if one is available.
+                    sawTurnContextUsage = true;
+                    turnContextUsageSeen = true;
+                    lastProviderTurnContextUsage = null;
+                    liveContextPromptTokens = compactedPromptTokens;
+                    liveContextCompletionTokens = 0;
+                    liveContextDecodeTokens = 0;
+                    liveContextPendingText = "";
+                    publishContextUsage({
+                      promptTokens: compactedPromptTokens,
+                      completionTokens: 0,
+                      totalTokens: compactedPromptTokens,
+                      contextTokens: compactedPromptTokens,
+                      cachedTokens: 0,
+                      cacheWriteTokens: 0,
+                      estimated: true,
+                    });
+                  }
                 }
                 contextTruncation = mergeContextTruncation(
                   contextTruncation,
