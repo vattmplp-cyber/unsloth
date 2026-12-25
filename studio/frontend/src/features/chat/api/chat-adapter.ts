@@ -6806,6 +6806,35 @@ export function createOpenAIStreamAdapter(
       let quoteCut = false;
       let reasoningCheckpoint: boolean | undefined;
       // Provisional reason per yield since aborts skip terminal yields; a reported window outranks it.
+      const persistedCompactionCount = () => {
+        const historyCount = rawMessages.reduce((total, message) => {
+          const custom = message.metadata?.custom as Record<string, unknown> | undefined;
+          const markers = Array.isArray(custom?.compactionMarkers)
+            ? custom.compactionMarkers.length
+            : custom?.contextTruncation
+              ? 1
+              : 0;
+          return total + markers + (custom?.providerCompaction ? 1 : 0);
+        }, 0);
+        const currentMarkers = compactionMarkers?.length ??
+          (contextTruncation ? 1 : 0);
+        return historyCount + currentMarkers + (providerCompaction ? 1 : 0);
+      };
+      const persistedProviderTurnUsage = () => lastProviderTurnContextUsage
+        ? {
+            promptTokens: lastProviderTurnContextUsage.promptTokens,
+            completionTokens: lastProviderTurnContextUsage.completionTokens,
+            totalTokens: lastProviderTurnContextUsage.used,
+            contextTokens: lastProviderTurnContextUsage.used,
+            cachedTokens,
+            cacheWriteTokens,
+            modelId: params.checkpoint,
+            exact: true,
+            estimated: false,
+            compactions: persistedCompactionCount(),
+            ...(contextReasoningKey ? { reasoningKey: contextReasoningKey } : {}),
+          }
+        : undefined;
       const liveCustom = () => ({
         modelStamp,
         ...reasoningDurationTracker.metadata(),
@@ -6814,6 +6843,10 @@ export function createOpenAIStreamAdapter(
         openaiResponsesReasoning: openAIResponsesReasoningLedger,
         contextTruncation,
         compactionMarkers,
+        // Save the last finished provider-turn snapshot with each subsequent message yield.
+        ...(persistedProviderTurnUsage()
+          ? { contextUsage: persistedProviderTurnUsage() }
+          : {}),
         providerCompaction,
         providerCompactionAfterToolCalls,
         providerCompactionProviderType,
@@ -10173,6 +10206,9 @@ export function createOpenAIStreamAdapter(
               cachedTokens,
               cacheWriteTokens,
               modelId: params.checkpoint,
+              exact: true,
+              estimated: false,
+              compactions: persistedCompactionCount(),
               ...(contextReasoningKey ? { reasoningKey: contextReasoningKey } : {}),
               ...contextUsageMarkers([
                 ...threadBranchRecords(rawMessages),
@@ -10198,7 +10234,9 @@ export function createOpenAIStreamAdapter(
                   cachedTokens: 0,
                   cacheWriteTokens: 0,
                   modelId: params.checkpoint,
+                  exact: false,
                   estimated: true,
+                  compactions: persistedCompactionCount(),
                   ...(contextReasoningKey ? { reasoningKey: contextReasoningKey } : {}),
                   ...contextUsageMarkers([
                     ...threadBranchRecords(rawMessages),
