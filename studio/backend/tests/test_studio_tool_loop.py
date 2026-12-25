@@ -2574,6 +2574,8 @@ def test_provider_usage_can_drop_only_on_the_turn_after_provider_compaction(exec
         ],
         heals = False,
     )
+    # The synthetic provider control frame is already normalized by the transport.
+    transport.sanitizes_provider_frames = True
     lines = _run(transport)
     context = [
         event for event in _events(lines, "generation_progress")
