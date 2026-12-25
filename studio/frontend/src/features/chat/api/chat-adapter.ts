@@ -7465,6 +7465,7 @@ export function createOpenAIStreamAdapter(
         // is estimated or rejected as a smaller un-compacted count, final metadata
         // must retain the current estimate rather than resurrecting the prior turn.
         lastProviderTurnContextUsage = null;
+        if (reported.compacted === true) contextCompactionPending = false;
         if (reported.used <= 0) return;
 
         const exactProviderUsage = reported.source === "provider_usage";
@@ -8436,6 +8437,9 @@ export function createOpenAIStreamAdapter(
 
               if (chunk.context_truncated) {
                 runtime.setLiveCompacting(liveThreadKey(serverCancel), false);
+                if (promptWasShortened(chunk.context_truncated)) {
+                  contextCompactionPending = true;
+                }
                 contextTruncation = mergeContextTruncation(
                   contextTruncation,
                   chunk.context_truncated,
@@ -8578,7 +8582,11 @@ export function createOpenAIStreamAdapter(
                   );
                   runtime.setLiveDecode(liveThreadKey(serverCancel), update.decode);
                 } else if (update?.phase === "context_usage") {
-                  publishTurnContextUsage(update.contextUsage);
+                  publishTurnContextUsage({
+                    ...update.contextUsage,
+                    compacted:
+                      update.contextUsage.compacted === true || contextCompactionPending,
+                  });
                   // Persist the exact turn boundary now, not only when the next turn happens
                   // to emit text. Reload during a tool handoff must recover this snapshot.
                   canPublish.published();
