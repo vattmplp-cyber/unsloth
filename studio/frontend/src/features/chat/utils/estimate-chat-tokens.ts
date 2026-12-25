@@ -73,7 +73,9 @@ function estimateOrderedMessagesTokenCount(
   return chars > 0 ? Math.max(1, Math.round(chars / 4)) : null;
 }
 
-function isCompactionCheckpoint(marker: ContextTruncationMarker | undefined): marker is ContextTruncationMarker {
+function isCompactionCheckpoint(
+  marker: ContextTruncationMarker | undefined,
+): marker is ContextTruncationMarker {
   if (!marker) return false;
   return (
     (positiveTokenCount(marker.dropped_messages) ?? 0) > 0 ||
@@ -98,7 +100,10 @@ function latestCompactionCheckpoint(
       : [];
     const markers = persisted.length > 0
       ? persisted
-      : [{ truncation: custom?.contextTruncation as ContextTruncationMarker | undefined }];
+      : [{
+          afterToolCallId: null,
+          truncation: custom?.contextTruncation as ContextTruncationMarker | undefined,
+        }];
     for (const saved of markers) {
       const marker = saved?.truncation;
       if (!isCompactionCheckpoint(marker)) continue;
