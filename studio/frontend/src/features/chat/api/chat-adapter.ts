@@ -6668,9 +6668,7 @@ export function createOpenAIStreamAdapter(
         completionTokens: number;
         used: number;
       } | null = null;
-      let hasKnownContextUsage = Boolean(
-        storedThreadUsage && storedContextBase > 0 && !storedThreadUsage.estimated,
-      );
+      let hasKnownContextUsage = Boolean(storedThreadUsage && storedContextBase > 0);
       let contextCompactionPending = false;
       let sawTurnContextUsage = false;
       let lastLiveContextPublishAt = 0;
