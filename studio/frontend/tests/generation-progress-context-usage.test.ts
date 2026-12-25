@@ -127,6 +127,9 @@ test("header selector observes per-thread context updates without a reload", () 
     cachedTokens: 0,
   };
   assert.equal(selectHeaderContextUsage(state, "thread-a")?.totalTokens, 21_632);
+  assert.equal(selectHeaderContextUsage(state, "thread-b")?.totalTokens, 4_010);
+  // A thread without its own saved snapshot must not inherit the previous chat's header base.
+  assert.equal(selectHeaderContextUsage(state, "thread-c"), null);
 });
 
 test("estimated streamed text updates the live meter independently of the settled preference", () => {

@@ -29,8 +29,7 @@ export const LiveContextUsageBar: FC<BarProps & { liveThreadKey: string }> = ({
     committed?.recountedTokens ??
     committed?.contextTokens ??
     committed?.totalTokens ??
-    props.used ??
-    0;
+    (liveThreadKey === "__default" ? (props.used ?? 0) : 0);
   const liveUsage = liveContextUsage(live, committedUsed);
 
   if (liveUsage) {
