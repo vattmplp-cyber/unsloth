@@ -162,19 +162,28 @@ test("context usage stays monotonic across provider turns and prefill resets", (
     elapsedMs: 0,
     fit: null,
   });
+  const turnOneStart = liveContextUsage(
+    { prefill: prefill(0), prefillShown: false, decode: null },
+    5_000,
+  )?.used;
+  const turnOneStreamed = liveContextUsage(
+    {
+      prefill: prefill(395),
+      prefillShown: false,
+      decode: { tokens: 395, tokPerS: null, draftN: null, draftAccepted: null },
+    },
+    turnOneStart ?? 5_000,
+  )?.used;
+  // The provider turn ends; the adapter carries the displayed stream into the durable base
+  // before setLivePrefill resets the new provider turn's local counters back to zero.
+  const turnTwoStart = liveContextUsage(
+    { prefill: prefill(0), prefillShown: false, decode: null },
+    turnOneStreamed ?? 5_000,
+  )?.used;
   const steps = [
-    liveContextUsage(
-      { prefill: prefill(0), prefillShown: false, decode: null },
-      5_000,
-    )?.used,
-    liveContextUsage(
-      {
-        prefill: prefill(395),
-        prefillShown: false,
-        decode: { tokens: 395, tokPerS: null, draftN: null, draftAccepted: null },
-      },
-      5_000,
-    )?.used,
+    turnOneStart,
+    turnOneStreamed,
+    turnTwoStart,
     liveContextUsage(
       {
         prefill: null,
@@ -188,7 +197,7 @@ test("context usage stays monotonic across provider turns and prefill resets", (
           source: "estimated" as const,
         },
       },
-      5_000,
+      turnTwoStart ?? 5_000,
     )?.used,
     liveContextUsage(
       {
@@ -226,7 +235,7 @@ test("context usage stays monotonic across provider turns and prefill resets", (
     )?.used,
   ];
 
-  assert.deepEqual(steps, [5_000, 5_395, 7_000, 10_000, 10_000, 18_000]);
+  assert.deepEqual(steps, [5_000, 5_395, 5_395, 7_000, 10_000, 10_000, 18_000]);
   assert.ok(steps.every((value, index) =>
     value !== undefined && (index === 0 || value >= steps[index - 1]!),
   ));

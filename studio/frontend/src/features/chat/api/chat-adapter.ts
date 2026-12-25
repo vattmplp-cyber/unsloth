@@ -6662,6 +6662,7 @@ export function createOpenAIStreamAdapter(
         ) ?? 0;
       let liveContextPromptTokens = Math.max(storedContextBase, promptTextEstimate);
       let liveContextCompletionTokens = 0;
+      let liveContextDecodeTokens = 0;
       let liveContextPendingText = "";
       let lastProviderTurnContextUsage: {
         promptTokens: number;
@@ -6671,6 +6672,7 @@ export function createOpenAIStreamAdapter(
       let hasKnownContextUsage = Boolean(storedThreadUsage && storedContextBase > 0);
       let contextCompactionPending = false;
       let sawTurnContextUsage = false;
+      let turnContextUsageSeen = false;
       let lastLiveContextPublishAt = 0;
       const publishLiveContextEstimate = (
         text: string,
@@ -6682,11 +6684,15 @@ export function createOpenAIStreamAdapter(
         if (!liveContextPendingText) return;
         liveContextCompletionTokens += estimateTokenCount(liveContextPendingText) ?? 0;
         liveContextPendingText = "";
-        if (liveContextPromptTokens <= 0 && liveContextCompletionTokens <= 0) return;
+        const displayedCompletionTokens = Math.max(
+          liveContextCompletionTokens,
+          liveContextDecodeTokens,
+        );
+        if (liveContextPromptTokens <= 0 && displayedCompletionTokens <= 0) return;
         runtime.setLiveContextUsage(liveThreadKey(serverCancel), {
-          used: liveContextPromptTokens + liveContextCompletionTokens,
+          used: liveContextPromptTokens + displayedCompletionTokens,
           promptTokens: liveContextPromptTokens,
-          completionTokens: liveContextCompletionTokens,
+          completionTokens: displayedCompletionTokens,
           turnIndex: 0,
           source: "estimated",
         });
@@ -7392,6 +7398,7 @@ export function createOpenAIStreamAdapter(
         liveContextPromptTokens =
           usage.contextTokens ?? usage.totalTokens;
         liveContextCompletionTokens = 0;
+        liveContextDecodeTokens = 0;
         liveContextPendingText = "";
         const usageKey = liveThreadKey(serverCancel);
         const usageThreadKey = usageKey === "__default" ? null : usageKey;
@@ -7418,6 +7425,7 @@ export function createOpenAIStreamAdapter(
         compacted?: boolean;
       }): void => {
         sawTurnContextUsage = true;
+        turnContextUsageSeen = true;
         // Every turn supersedes the previous turn's provider snapshot. If this turn
         // is estimated or rejected as a smaller un-compacted count, final metadata
         // must retain the current estimate rather than resurrecting the prior turn.
@@ -7428,7 +7436,8 @@ export function createOpenAIStreamAdapter(
         const mayReplaceWithSmallerCount =
           reported.compacted === true || contextCompactionPending || !hasKnownContextUsage;
         const lastDisplayedEstimate =
-          liveContextPromptTokens + liveContextCompletionTokens;
+          liveContextPromptTokens +
+          Math.max(liveContextCompletionTokens, liveContextDecodeTokens);
         if (
           exactProviderUsage &&
           (reported.used >= lastDisplayedEstimate || mayReplaceWithSmallerCount)
@@ -7461,9 +7470,13 @@ export function createOpenAIStreamAdapter(
           promptTokens + reported.completionTokens,
         );
         if (used <= 0) return;
+        const effectivePromptTokens = Math.max(
+          promptTokens,
+          used - reported.completionTokens,
+        );
         publishContextUsage({
-          promptTokens: Math.max(promptTokens, used - reported.completionTokens),
-          completionTokens: Math.max(0, used - Math.max(promptTokens, used - reported.completionTokens)),
+          promptTokens: effectivePromptTokens,
+          completionTokens: Math.max(0, used - effectivePromptTokens),
           totalTokens: used,
           contextTokens: used,
           cachedTokens: 0,
@@ -8507,8 +8520,34 @@ export function createOpenAIStreamAdapter(
               if (generationProgress !== undefined) {
                 const update = readGenerationProgress(generationProgress);
                 if (update?.phase === "prefill") {
+                  // A provider turn just ended and the next prefill resets its local counters.
+                  // Carry any streamed/decode estimate into the durable base before that reset.
+                  if (turnContextUsageSeen) {
+                    turnContextUsageSeen = false;
+                    const previousCompletionTokens = Math.max(
+                      liveContextCompletionTokens,
+                      liveContextDecodeTokens,
+                    );
+                    const previousUsed =
+                      liveContextPromptTokens + previousCompletionTokens;
+                    if (!contextCompactionPending && previousUsed > liveContextPromptTokens) {
+                      publishContextUsage({
+                        promptTokens: liveContextPromptTokens,
+                        completionTokens: previousCompletionTokens,
+                        totalTokens: previousUsed,
+                        contextTokens: previousUsed,
+                        cachedTokens: 0,
+                        cacheWriteTokens: 0,
+                        estimated: true,
+                      });
+                    }
+                  }
                   runtime.setLivePrefill(liveThreadKey(serverCancel), update.prefill);
                 } else if (update?.phase === "decode") {
+                  liveContextDecodeTokens = Math.max(
+                    liveContextDecodeTokens,
+                    update.decode.tokens,
+                  );
                   runtime.setLiveDecode(liveThreadKey(serverCancel), update.decode);
                 } else if (update?.phase === "context_usage") {
                   publishTurnContextUsage(update.contextUsage);
@@ -9911,6 +9950,10 @@ export function createOpenAIStreamAdapter(
           meta?.usage?.cache_read_input_tokens ??
           0;
         const cacheWriteTokens = usageCacheWriteTokens(meta?.usage);
+        const finalLiveCompletionTokens = Math.max(
+          liveContextCompletionTokens,
+          liveContextDecodeTokens,
+        );
         const metaContextUsage =
           meta?.usage &&
           typeof meta.usage.prompt_tokens === "number" &&
@@ -9958,12 +10001,12 @@ export function createOpenAIStreamAdapter(
           });
         } else if (!sawTurnContextUsage && metaContextUsage) {
           publishContextUsage(metaContextUsage);
-        } else if (liveContextPromptTokens > 0 || liveContextCompletionTokens > 0) {
+        } else if (liveContextPromptTokens > 0 || finalLiveCompletionTokens > 0) {
           // Keep a clearly marked fallback in the durable thread store when usage is unavailable.
-          const estimatedUsed = liveContextPromptTokens + liveContextCompletionTokens;
+          const estimatedUsed = liveContextPromptTokens + finalLiveCompletionTokens;
           publishContextUsage({
             promptTokens: liveContextPromptTokens,
-            completionTokens: liveContextCompletionTokens,
+            completionTokens: finalLiveCompletionTokens,
             totalTokens: estimatedUsed,
             contextTokens: estimatedUsed,
             cachedTokens: 0,
@@ -10153,12 +10196,12 @@ export function createOpenAIStreamAdapter(
                   { id: "", role: "assistant", content: finalContent },
                 ]),
               }
-            : liveContextPromptTokens > 0 || liveContextCompletionTokens > 0
+            : liveContextPromptTokens > 0 || finalLiveCompletionTokens > 0
               ? {
                   promptTokens: liveContextPromptTokens,
-                  completionTokens: liveContextCompletionTokens,
-                  totalTokens: liveContextPromptTokens + liveContextCompletionTokens,
-                  contextTokens: liveContextPromptTokens + liveContextCompletionTokens,
+                  completionTokens: finalLiveCompletionTokens,
+                  totalTokens: liveContextPromptTokens + finalLiveCompletionTokens,
+                  contextTokens: liveContextPromptTokens + finalLiveCompletionTokens,
                   cachedTokens: 0,
                   cacheWriteTokens: 0,
                   modelId: params.checkpoint,
