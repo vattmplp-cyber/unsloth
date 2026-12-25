@@ -183,16 +183,20 @@ test("six native provider compactions never reintroduce the archived transcript 
   for (let index = 0; index < 6; index += 1) {
     records.push(
       record(`old-user-${index}`, "user", "archived history ".repeat(20_000), index * 2 + 1),
-      record(`old-assistant-${index}`, "assistant", "archived response ".repeat(20_000), index * 2 + 2),
+      record(
+        `old-assistant-${index}`,
+        "assistant",
+        index === 5 ? "active summary ".repeat(200) : "archived response ".repeat(20_000),
+        index * 2 + 2,
+        undefined,
+        {
+          providerCompaction: { type: "compaction", encrypted_content: `opaque-${index}` },
+          providerCompactionAfterToolCalls: 0,
+        },
+      ),
     );
   }
-  records.push(
-    record("compacted-assistant", "assistant", "active summary ".repeat(200), 20, undefined, {
-      providerCompaction: { type: "compaction", encrypted_content: "opaque" },
-      providerCompactionAfterToolCalls: 0,
-    }),
-    record("active-user", "user", "new question ".repeat(200), 21),
-  );
+  records.push(record("active-user", "user", "new question ".repeat(200), 13));
 
   const estimated = estimateMessagesTokenCount(records);
   assert.ok(estimated !== null);
