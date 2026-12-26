@@ -132,6 +132,21 @@ export function createTrailingThrottle(
   };
 }
 
+/** Keep the displayed context count monotonic until a real compaction is reported. */
+export function monotonicContextUsageUsed(
+  previousDisplayUsed: number,
+  incomingUsed: number,
+  compacted = false,
+): number {
+  const incoming = Math.max(0, Number.isFinite(incomingUsed) ? incomingUsed : 0);
+  if (compacted) return incoming;
+  const previous = Math.max(
+    0,
+    Number.isFinite(previousDisplayUsed) ? previousDisplayUsed : 0,
+  );
+  return Math.max(previous, incoming);
+}
+
 export type LiveContextUsage = {
   used: number;
   promptTokens: number;

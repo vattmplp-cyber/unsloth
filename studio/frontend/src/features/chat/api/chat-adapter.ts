@@ -168,6 +168,7 @@ import {
 import { readThreadCreationClaim } from "../utils/chat-thread-creation-claim";
 import { boundedMcpServerIds, withRunThreadScopedSettings } from "../utils/thread-scoped-settings";
 import { contextUsageMarkers, threadBranchRecords } from "../utils/saved-context-usage";
+import { monotonicContextUsageUsed } from "../lib/live-generation-stats";
 import { contextUsageReasoningKey } from "../utils/context-usage-reasoning";
 import {
   apiCompactionRequestFields,
@@ -6668,6 +6669,7 @@ export function createOpenAIStreamAdapter(
         promptTokens: number;
         completionTokens: number;
         used: number;
+        compacted?: boolean;
       } | null = null;
       let lastPersistedTurnContextUsage: {
         promptTokens: number;
@@ -7441,11 +7443,34 @@ export function createOpenAIStreamAdapter(
         reported: NonNullable<
           ReturnType<typeof useChatRuntimeStore.getState>["contextUsage"]
         >,
+        compacted = false,
       ) => {
-        const usage = {
+        const incomingUsage = {
           ...reported,
           modelId: params.checkpoint,
           ...(contextReasoningKey ? { reasoningKey: contextReasoningKey } : {}),
+        };
+        const previousDisplayUsed =
+          liveContextPromptTokens +
+          Math.max(liveContextCompletionTokens, liveContextDecodeTokens);
+        const incomingUsed =
+          incomingUsage.contextTokens ?? incomingUsage.totalTokens;
+        const displayUsed = monotonicContextUsageUsed(
+          previousDisplayUsed,
+          incomingUsed,
+          compacted,
+        );
+        const displayPromptTokens = Math.max(
+          incomingUsage.promptTokens,
+          displayUsed - incomingUsage.completionTokens,
+        );
+        const usage = {
+          ...incomingUsage,
+          promptTokens: displayPromptTokens,
+          completionTokens: Math.max(0, displayUsed - displayPromptTokens),
+          totalTokens: displayUsed,
+          contextTokens: displayUsed,
+          ...(displayUsed !== incomingUsed ? { estimated: true } : {}),
         };
         hasKnownContextUsage = true;
         liveContextPromptTokens =
@@ -7502,6 +7527,7 @@ export function createOpenAIStreamAdapter(
             promptTokens: reported.promptTokens,
             completionTokens: reported.completionTokens,
             used: reported.used,
+            compacted: compactedCheckpoint,
           };
           contextCompactionPending = false;
           publishContextUsage({
@@ -7511,7 +7537,7 @@ export function createOpenAIStreamAdapter(
             contextTokens: reported.used,
             cachedTokens: 0,
             cacheWriteTokens: 0,
-          });
+          }, compactedCheckpoint);
           return;
         }
 
@@ -7521,13 +7547,11 @@ export function createOpenAIStreamAdapter(
         const promptTokens = compactedCheckpoint
           ? reported.promptTokens
           : Math.max(liveContextPromptTokens, reported.promptTokens);
-        const used = compactedCheckpoint
-          ? Math.max(reported.used, promptTokens + reported.completionTokens)
-          : Math.max(
-              lastDisplayedEstimate,
-              reported.used,
-              promptTokens + reported.completionTokens,
-            );
+        const used = monotonicContextUsageUsed(
+          lastDisplayedEstimate,
+          Math.max(reported.used, promptTokens + reported.completionTokens),
+          compactedCheckpoint,
+        );
         if (used <= 0) return;
         const effectivePromptTokens = Math.max(
           promptTokens,
@@ -7547,7 +7571,7 @@ export function createOpenAIStreamAdapter(
           cachedTokens: 0,
           cacheWriteTokens: 0,
           estimated: true,
-        });
+        }, compactedCheckpoint);
       };
       // llama.cpp output count, including reasoning.
       let windowCount: number | null = null;
@@ -10105,6 +10129,7 @@ export function createOpenAIStreamAdapter(
           promptTokens: number;
           completionTokens: number;
           used: number;
+          compacted?: boolean;
         } | null;
         if (finalProviderTurnContextUsage) {
           publishContextUsage({
@@ -10114,7 +10139,7 @@ export function createOpenAIStreamAdapter(
             contextTokens: finalProviderTurnContextUsage.used,
             cachedTokens,
             cacheWriteTokens,
-          });
+          }, finalProviderTurnContextUsage.compacted === true);
         } else if (!sawTurnContextUsage && metaContextUsage) {
           publishContextUsage(metaContextUsage);
         } else if (liveContextPromptTokens > 0 || finalLiveCompletionTokens > 0) {

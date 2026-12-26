@@ -15,6 +15,7 @@ const {
   carryDraftContextUsageToThread,
   liveContextUsage,
   moveThreadMapEntry,
+  monotonicContextUsageUsed,
   selectHeaderContextUsage,
 } = await import("../src/features/chat/lib/live-generation-stats.ts");
 const {
@@ -275,6 +276,20 @@ test("context usage stays monotonic across provider turns and prefill resets", (
   ));
   assert.ok(!steps.includes(0));
   assert.ok(!steps.includes(395));
+});
+
+test("an exact provider usage snapshot cannot roll the live context display back", () => {
+  // A live estimate reaches 4,200 before the provider reports its exact 4,120.
+  let displayed = monotonicContextUsageUsed(0, 4_200);
+  displayed = monotonicContextUsageUsed(displayed, 4_120);
+  assert.equal(displayed, 4_200);
+
+  // Further streamed tokens continue from the high-water mark.
+  displayed = monotonicContextUsageUsed(displayed, 4_300);
+  assert.equal(displayed, 4_300);
+
+  // A real compacted checkpoint is the sole usage-frame exception.
+  assert.equal(monotonicContextUsageUsed(displayed, 3_100, true), 3_100);
 });
 
 test("a fitted estimate marked compacted also resets the durable base", () => {
