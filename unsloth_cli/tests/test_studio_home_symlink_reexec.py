@@ -254,3 +254,56 @@ def test_find_run_py_does_not_fall_back_to_unrelated_global_wheel(tmp_path, monk
     monkeypatch.setattr(sys, "prefix", str(tmp_path / "uv" / "python"))
 
     assert studio_mod._find_run_py() is None
+
+def test_managed_venv_selection_prefers_complete_new_layout(tmp_path, monkeypatch):
+    studio_mod = _studio()
+    studio_home = tmp_path / "studio-home"
+    new_base = studio_home / "unsloth_studio"
+    old_base = studio_home / ".venv"
+    for base in (new_base, old_base):
+        scripts = base / "Scripts"
+        scripts.mkdir(parents = True)
+        (scripts / "python.exe").write_text("", encoding = "utf-8")
+        (scripts / "unsloth.exe").write_text("", encoding = "utf-8")
+
+    monkeypatch.setattr(studio_mod, "STUDIO_HOME", studio_home)
+    monkeypatch.setattr(studio_mod.platform, "system", lambda: "Windows")
+
+    assert studio_mod._managed_studio_venv_dir() == new_base
+
+
+def test_managed_venv_selection_matches_tauri_package_fallback(tmp_path, monkeypatch):
+    studio_mod = _studio()
+    studio_home = tmp_path / "studio-home"
+    new_base = studio_home / "unsloth_studio"
+    old_base = studio_home / ".venv"
+    for base in (new_base, old_base):
+        scripts = base / "Scripts"
+        scripts.mkdir(parents = True)
+        (scripts / "python.exe").write_text("", encoding = "utf-8")
+
+    old_site = old_base / "Lib" / "site-packages"
+    (old_site / "unsloth_cli").mkdir(parents = True)
+
+    monkeypatch.setattr(studio_mod, "STUDIO_HOME", studio_home)
+    monkeypatch.setattr(studio_mod.platform, "system", lambda: "Windows")
+
+    assert studio_mod._managed_studio_venv_dir() == old_base
+
+
+def test_managed_venv_selection_prefers_complete_legacy_over_partial_new(tmp_path, monkeypatch):
+    studio_mod = _studio()
+    studio_home = tmp_path / "studio-home"
+    new_base = studio_home / "unsloth_studio"
+    old_base = studio_home / ".venv"
+    (new_base / "Scripts").mkdir(parents = True)
+    (new_base / "Scripts" / "python.exe").write_text("", encoding = "utf-8")
+    old_scripts = old_base / "Scripts"
+    old_scripts.mkdir(parents = True)
+    (old_scripts / "python.exe").write_text("", encoding = "utf-8")
+    (old_scripts / "unsloth.exe").write_text("", encoding = "utf-8")
+
+    monkeypatch.setattr(studio_mod, "STUDIO_HOME", studio_home)
+    monkeypatch.setattr(studio_mod.platform, "system", lambda: "Windows")
+
+    assert studio_mod._managed_studio_venv_dir() == old_base

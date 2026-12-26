@@ -492,12 +492,58 @@ def _emit_run_cloudflare_notice(
     )
 
 
+def _windows_site_packages_carries_cli(site_packages: Path) -> bool:
+    """Mirror the filesystem-only package probe used by the Tauri Windows launcher."""
+    if (site_packages / "unsloth_cli").exists():
+        return True
+    try:
+        return any(
+            entry.name.startswith("unsloth-") and entry.name.endswith(".dist-info")
+            for entry in site_packages.iterdir()
+        )
+    except OSError:
+        return False
+
+
+def _managed_studio_venv_dir() -> Path:
+    """Choose the exact managed venv Tauri will launch; keep this in sync with process.rs."""
+    bases = (STUDIO_HOME / "unsloth_studio", STUDIO_HOME / ".venv")
+    if platform.system() != "Windows":
+        for base in bases:
+            if (base / "bin" / "unsloth").is_file():
+                return base
+        return bases[0]
+
+    # Pass 1: launcher and interpreter both exist.
+    for base in bases:
+        scripts = base / "Scripts"
+        if (scripts / "unsloth.exe").is_file() and (scripts / "python.exe").is_file():
+            return base
+
+    # Pass 2: prefer the interpreter whose site-packages can import the CLI.
+    for base in bases:
+        if (base / "Scripts" / "python.exe").is_file() and _windows_site_packages_carries_cli(
+            base / "Lib" / "site-packages"
+        ):
+            return base
+
+    # Pass 3: any interpreter, then pass 4: any launcher (same order as Tauri).
+    for base in bases:
+        if (base / "Scripts" / "python.exe").is_file():
+            return base
+    for base in bases:
+        if (base / "Scripts" / "unsloth.exe").is_file():
+            return base
+    return bases[0]
+
+
 def _studio_venv_python() -> Optional[Path]:
+    venv_dir = _managed_studio_venv_dir()
     if platform.system() == "Windows":
-        p = STUDIO_HOME / "unsloth_studio" / "Scripts" / "python.exe"
+        python = venv_dir / "Scripts" / "python.exe"
     else:
-        p = STUDIO_HOME / "unsloth_studio" / "bin" / "python"
-    return p if p.is_file() else None
+        python = venv_dir / "bin" / "python"
+    return python if python.is_file() else None
 
 
 def _resolved_or_self(path: Path) -> Path:
@@ -656,7 +702,7 @@ def _clear_hsa_override_contradicting_install(venv_dir: Path) -> Optional[str]:
 
 def _clear_hsa_override_before_launch(silent: bool = False) -> Optional[str]:
     """Run the #7331 spoof clear for whichever entry point is about to launch. Idempotent."""
-    _venv = STUDIO_HOME / "unsloth_studio"
+    _venv = _managed_studio_venv_dir()
     _root = Path(sys.prefix) if _running_in_studio_venv(_venv) else _venv
     _arch = _clear_hsa_override_contradicting_install(_root)
     # Published regardless: a desktop launch never had the override, but the profile still does.
@@ -674,7 +720,7 @@ def _clear_hsa_override_before_launch(silent: bool = False) -> Optional[str]:
 
 
 def _find_run_py() -> Optional[Path]:
-    venv_dir = STUDIO_HOME / "unsloth_studio"
+    venv_dir = _managed_studio_venv_dir()
     managed_candidates: List[Path] = []
     for pattern in (
         "lib/python*/site-packages/studio/backend/run.py",
@@ -721,7 +767,7 @@ def _install_state(deep: bool = False) -> dict:
     """verify_install() result for this root; STUDIO_HOME is an extra search root so a CLI outside
     the managed venv still inspects the venv the desktop app launches."""
     return _studio_deps.install_state(
-        extra_roots = (STUDIO_HOME / "unsloth_studio",),
+        extra_roots = (_managed_studio_venv_dir(),),
         deep = deep,
     )
 
@@ -776,7 +822,7 @@ def _find_setup_script(repo_root: Optional[Path] = None) -> Optional[Path]:
         f"lib/python*/site-packages/studio/{name}",
         f"Lib/site-packages/studio/{name}",
     ):
-        for match in (STUDIO_HOME / "unsloth_studio").glob(pattern):
+        for match in (_managed_studio_venv_dir()).glob(pattern):
             return match
     return None
 
@@ -837,7 +883,7 @@ def _iter_editable_studio_source_roots(venv_dir: Path):
 def _find_frontend_dist() -> Optional[Path]:
     """Locate a built frontend from the same managed install as the backend.
     An external launcher Python must not shadow the target venv's frontend either."""
-    venv_dir = STUDIO_HOME / "unsloth_studio"
+    venv_dir = _managed_studio_venv_dir()
     managed_candidates: List[Path] = []
     for pattern in (
         "lib/python*/site-packages/studio/frontend/dist",
@@ -2176,7 +2222,7 @@ def studio_default(
         os.environ.setdefault("UNSLOTH_STUDIO_DISABLE_DNS_PINNING", "0")
 
     # Resolve the child launcher BEFORE the gate: a headless gate strips the seeded password, so aborting afterwards leaves no way to log in.
-    studio_venv_dir = STUDIO_HOME / "unsloth_studio"
+    studio_venv_dir = _managed_studio_venv_dir()
     in_studio_venv = _running_in_studio_venv(studio_venv_dir)
     # Before the env reaches a child: an override contradicting single-arch wheels fails every kernel launch, and install.sh's unset cannot reach here (#7331).
     _clear_hsa_override_before_launch(silent = silent)
@@ -2920,7 +2966,7 @@ def run(
     )
     tools_off_by_default = start_tools_default and enable_tools is False
 
-    studio_venv_dir = STUDIO_HOME / "unsloth_studio"
+    studio_venv_dir = _managed_studio_venv_dir()
     in_studio_venv = _running_in_studio_venv(studio_venv_dir)
     reexeced = os.environ.pop(_STUDIO_REEXEC_ENV, None) == "1"
     if reexeced and not in_studio_venv:
@@ -4987,7 +5033,7 @@ class _WindowsLauncherUpdateTransaction:
     def _managed_scripts_dir() -> Path:
         """Scripts dir of the venv setup actually updates: STUDIO_HOME/unsloth_studio, which is not
         this interpreter when a pip-installed or checkout CLI drives the update."""
-        managed = STUDIO_HOME / "unsloth_studio"
+        managed = _managed_studio_venv_dir()
         if (managed / "pyvenv.cfg").is_file():
             try:
                 foreign = managed.resolve() != Path(sys.prefix).resolve()

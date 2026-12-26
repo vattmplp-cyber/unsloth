@@ -204,8 +204,12 @@ jobs:
               sys.exit("Feature wheel does not contain the custom reasoning effort-level schema.")
           if '@_account_settings_router.get("/history-archive/settings")' not in settings_routes:
               sys.exit("Feature wheel does not contain the History Archive settings route.")
-          if "in_managed_venv = _running_in_studio_venv(venv_dir)" not in studio_cli:
-              sys.exit("Feature wheel does not prefer the managed backend for an external launcher.")
+          if "def _managed_studio_venv_dir() -> Path:" not in studio_cli:
+              sys.exit("Feature wheel does not select the same managed venv as the Tauri launcher.")
+          if "Pass 2: prefer the interpreter whose site-packages can import the CLI." not in studio_cli:
+              sys.exit("Feature wheel is missing Tauri's package-aware venv selection fallback.")
+          if "Pass 2: Application Control may block the launcher stub" not in installer:
+              sys.exit("Windows installer does not mirror Tauri's package-aware venv selection.")
           try:
               ast.parse(studio_cli)
           except SyntaxError as error:

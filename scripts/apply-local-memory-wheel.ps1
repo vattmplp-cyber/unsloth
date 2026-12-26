@@ -23,16 +23,69 @@ if ([string]::IsNullOrWhiteSpace($StudioHome)) {
     }
 }
 
-$VenvDir = Join-Path $StudioHome "unsloth_studio"
-$Python = Join-Path $VenvDir "Scripts\python.exe"
+$VenvCandidates = @(
+    (Join-Path $StudioHome "unsloth_studio"),
+    (Join-Path $StudioHome ".venv")
+)
+$SelectedVenv = $null
 
-if (-not (Test-Path -LiteralPath $Python -PathType Leaf)) {
-    $legacyPython = Join-Path $StudioHome ".venv\Scripts\python.exe"
-    if (Test-Path -LiteralPath $legacyPython -PathType Leaf) {
-        $Python = $legacyPython
-        $VenvDir = Split-Path -Parent (Split-Path -Parent $legacyPython)
+# Pass 1: same as find_unsloth_binary_in_studio_dir() in Tauri.
+foreach ($candidate in $VenvCandidates) {
+    $candidatePython = Join-Path $candidate "Scripts\python.exe"
+    $candidateLauncher = Join-Path $candidate "Scripts\unsloth.exe"
+    if ((Test-Path -LiteralPath $candidatePython -PathType Leaf) -and
+        (Test-Path -LiteralPath $candidateLauncher -PathType Leaf)) {
+        $SelectedVenv = $candidate
+        break
     }
 }
+
+# Pass 2: Application Control may block the launcher stub; Tauri uses the first
+# interpreter whose site-packages contains unsloth_cli or an Unsloth dist-info.
+if (-not $SelectedVenv) {
+    foreach ($candidate in $VenvCandidates) {
+        $candidatePython = Join-Path $candidate "Scripts\python.exe"
+        if (-not (Test-Path -LiteralPath $candidatePython -PathType Leaf)) { continue }
+        $sitePackages = Join-Path $candidate "Lib\site-packages"
+        $hasCliPackage = Test-Path -LiteralPath (Join-Path $sitePackages "unsloth_cli") -PathType Container
+        if (-not $hasCliPackage -and (Test-Path -LiteralPath $sitePackages -PathType Container)) {
+            $cliDistributions = @(Get-ChildItem -LiteralPath $sitePackages -Directory -Filter "unsloth-*.dist-info" -ErrorAction SilentlyContinue)
+            $hasCliPackage = $cliDistributions.Count -gt 0
+        }
+        if ($hasCliPackage) {
+            $SelectedVenv = $candidate
+            break
+        }
+    }
+}
+
+# Pass 3: match Tauri's final interpreter-only fallback.
+if (-not $SelectedVenv) {
+    foreach ($candidate in $VenvCandidates) {
+        $candidatePython = Join-Path $candidate "Scripts\python.exe"
+        if (Test-Path -LiteralPath $candidatePython -PathType Leaf) {
+            $SelectedVenv = $candidate
+            break
+        }
+    }
+}
+
+# Pass 4: match Tauri's launcher-only fallback; the installer will then report the missing Python.
+if (-not $SelectedVenv) {
+    foreach ($candidate in $VenvCandidates) {
+        $candidateLauncher = Join-Path $candidate "Scripts\unsloth.exe"
+        if (Test-Path -LiteralPath $candidateLauncher -PathType Leaf) {
+            $SelectedVenv = $candidate
+            break
+        }
+    }
+}
+
+if (-not $SelectedVenv) {
+    $SelectedVenv = $VenvCandidates[0]
+}
+$VenvDir = $SelectedVenv
+$Python = Join-Path $VenvDir "Scripts\python.exe"
 
 if (-not (Test-Path -LiteralPath $Python -PathType Leaf)) {
     throw @"
