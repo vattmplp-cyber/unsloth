@@ -8464,6 +8464,7 @@ export const uk = {
     stopReading: "Зупинити читання",
     forkFromHere: "Відгалузити звідси",
     exportMarkdown: "Експортувати як Markdown",
+    pinToMemory: "Закріпити в пам’яті",
     saveToProjectSources: "Зберегти в джерела проєкту",
     send: "Надіслати",
     retry: "Повторити",
@@ -8498,6 +8499,9 @@ export const uk = {
       markdownExportFailed: "Не вдалося зберегти експорт у Markdown.",
       noContent: "Немає вмісту для збереження.",
       notInProject: "Цей чат не належить до проєкту.",
+      pinSuccess: "Закріплено в пам’яті",
+      pinFailed: "Не вдалося закріпити це повідомлення.",
+      pinTruncated: "Повідомлення скорочено відповідно до обмеження пам’яті.",
     },
   },
   chatPage: {
