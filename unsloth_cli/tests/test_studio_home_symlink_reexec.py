@@ -328,3 +328,24 @@ def test_find_run_py_ignores_global_pythonpath_even_when_sys_prefix_is_managed(t
     monkeypatch.setattr(sys, "prefix", str(venv))
 
     assert studio_mod._find_run_py() == managed_run
+
+def test_find_frontend_dist_ignores_global_pythonpath_even_when_prefix_is_managed(tmp_path, monkeypatch):
+    studio_mod = _studio()
+    studio_home = tmp_path / "studio-home"
+    venv = studio_home / "unsloth_studio"
+    managed_dist = (
+        venv / "Lib" / "site-packages" / "studio" / "frontend" / "dist"
+    )
+    global_dist = (
+        tmp_path / "uv" / "python" / "Lib" / "site-packages"
+        / "studio" / "frontend" / "dist"
+    )
+    for dist in (managed_dist, global_dist):
+        dist.mkdir(parents = True)
+        (dist / "index.html").write_text("<!doctype html>", encoding = "utf-8")
+
+    monkeypatch.setattr(studio_mod, "STUDIO_HOME", studio_home)
+    monkeypatch.setattr(studio_mod, "_PACKAGE_ROOT", global_dist.parents[2])
+    monkeypatch.setattr(sys, "prefix", str(venv))
+
+    assert studio_mod._find_frontend_dist() == managed_dist

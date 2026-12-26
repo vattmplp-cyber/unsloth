@@ -816,22 +816,32 @@ def _load_run_module():
 
 
 def _find_setup_script(repo_root: Optional[Path] = None) -> Optional[Path]:
-    """Find studio/setup.sh or studio/setup.ps1, from any CWD. *repo_root* is the --local checkout
-    and its script must win, since the editable install removes the tree the installed one builds into."""
+    """Find the setup script from the active managed environment, not an unrelated launcher Python."""
     name = "setup.ps1" if platform.system() == "Windows" else "setup.sh"
-    # No fallback: reaching for the installed copy's script is what this branch prevents.
     if repo_root is not None:
-        s = repo_root / "studio" / name
-        return s if s.is_file() else None
-    s = _PACKAGE_ROOT / "studio" / name
-    if s.is_file():
-        return s
+        source_script = repo_root / "studio" / name
+        return source_script if source_script.is_file() else None
+
+    venv_dir = _managed_studio_venv_dir()
+    in_managed_venv = _running_in_studio_venv(venv_dir)
+    package_root_is_usable = (
+        _path_is_within(_PACKAGE_ROOT, venv_dir)
+        or (_PACKAGE_ROOT / "pyproject.toml").is_file()
+    )
+    package_script = _PACKAGE_ROOT / "studio" / name
+    if in_managed_venv and package_root_is_usable and package_script.is_file():
+        return package_script
+
     for pattern in (
         f"lib/python*/site-packages/studio/{name}",
         f"Lib/site-packages/studio/{name}",
     ):
-        for match in (_managed_studio_venv_dir()).glob(pattern):
-            return match
+        for match in venv_dir.glob(pattern):
+            if match.is_file():
+                return match
+
+    if package_root_is_usable and package_script.is_file():
+        return package_script
     return None
 
 
