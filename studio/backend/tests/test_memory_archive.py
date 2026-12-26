@@ -162,7 +162,8 @@ def test_archive_on_compact_setting_disables_fts_writes(archive_db):
     conn = connect()
     try:
         assert conn.execute(
-            "SELECT COUNT(*) FROM history_archive_meta"
+            "SELECT COUNT(*) FROM sqlite_master WHERE type='table' "
+            "AND name='history_archive_meta'"
         ).fetchone()[0] == 0
     finally:
         conn.close()
