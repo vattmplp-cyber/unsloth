@@ -144,7 +144,16 @@ def context(
     context_length = 4096,
     thread = None,
 ):
-    status, thread = ("enabled", thread) if thread else _memory_status(thread_id)
+    if thread:
+        # Some prompt builders pass a preloaded thread and bypass _memory_status().
+        # Still enforce the per-chat selector before any learned facts are injected.
+        from core import memory_archive
+        if memory_archive.chat_mode(thread_id) == "off":
+            status, thread = "thread_disabled", None
+        else:
+            status = "enabled"
+    else:
+        status, thread = _memory_status(thread_id)
     if not thread:
         return dict(text = "", omitted = 0, status = status, facts = [], saved_here = [])
     scopes = _scopes(thread)
