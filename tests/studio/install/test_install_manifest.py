@@ -409,7 +409,7 @@ def test_schema_bump_invalidates_an_old_manifest(install_root, req_root):
     assert state["reason"] == "studio_install_manifest_schema"
 
 
-def test_sync_installed_package_version_updates_only_the_recorded_core_version(
+def test_sync_installed_package_version_updates_version_and_requirement_digests_when_deps_are_ok(
     install_root, req_root, monkeypatch
 ):
     versions = iter([("2026.12.16", False), ("2026.12.99", False)])
@@ -420,12 +420,46 @@ def test_sync_installed_package_version_updates_only_the_recorded_core_version(
     original["no_torch"] = True
     im._publish_json(path, original)
 
-    assert im.sync_installed_package_version(install_root, package_name = "demo") == "2026.12.99"
+    # The wheel ships a changed requirements tree; update it only after its boot
+    # requirements are satisfied in the selected environment.
+    (req_root / "studio.txt").write_text("pytest\n", encoding = "utf-8")
+    installed = {"pytest": pytest.__version__}
+    assert im.sync_installed_package_version(
+        install_root,
+        package_name = "demo",
+        req_root = req_root,
+        installed = installed,
+    ) == "2026.12.99"
     updated = im.read_manifest(install_root)
     assert updated["package_version"] == "2026.12.99"
     assert updated["no_torch"] is True
-    assert updated["requirement_files"] == original["requirement_files"]
+    assert updated["requirement_files"] == im.requirement_digests(req_root)
+    assert updated["requirement_files"] != original["requirement_files"]
     assert updated["schema"] == original["schema"]
+
+    state = im.verify_install(
+        root = install_root,
+        req_root = req_root,
+        package_name = "demo",
+        installed = {"demo": "2026.12.99", **installed},
+    )
+    assert state["ok"] is True
+
+
+def test_sync_installed_package_version_refuses_to_refresh_digests_when_dependencies_are_missing(
+    install_root, req_root, monkeypatch
+):
+    monkeypatch.setattr(im, "installed_version_probe", lambda *args: ("2026.12.16", False))
+    im.write_manifest(root = install_root, req_root = req_root, package_name = "demo")
+    before = im.read_manifest(install_root)
+
+    assert im.sync_installed_package_version(
+        install_root,
+        package_name = "demo",
+        req_root = req_root,
+        installed = {"pytest": pytest.__version__},
+    ) is None
+    assert im.read_manifest(install_root) == before
 
 
 def test_sync_installed_package_version_refuses_missing_or_foreign_manifests(

@@ -10,6 +10,8 @@ import { SettingsRow } from "./settings-row";
 import { useChatRuntimeStore } from "@/features/chat/stores/chat-runtime-store";
 import { authFetch } from "@/features/auth/api";
 import { readFastApiError } from "@/lib/format-fastapi-error";
+import { isDownloadCancelled } from "@/lib/native-files";
+import { exportHistoryArchive } from "../api/history-archive-export";
 
 type ArchiveSettings = {
   archiveEnabled: boolean;
@@ -46,6 +48,8 @@ export function HistoryArchiveSection() {
   const [scope, setScope] = useState<"current" | "all">("current");
   const [matches, setMatches] = useState<Match[]>([]);
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [isExporting, setIsExporting] = useState(false);
   const activeChatId = useChatRuntimeStore((state) => state.activeThreadId);
   const refresh = async () => {
     const [s, n] = await Promise.all([
@@ -79,6 +83,22 @@ export function HistoryArchiveSection() {
       setMatches((current) => current.filter((match) => match.chat_id !== activeChatId));
       await refresh();
     } catch (e) { setError(String(e)); }
+  };
+  const exportArchive = async () => {
+    if (isExporting) return;
+    setIsExporting(true);
+    setError("");
+    setNotice("");
+    try {
+      await exportHistoryArchive();
+      setNotice("History Archive exported successfully as history-archive.json.");
+    } catch (e) {
+      if (!isDownloadCancelled(e)) {
+        setError(e instanceof Error ? e.message : String(e));
+      }
+    } finally {
+      setIsExporting(false);
+    }
   };
   const reset = async () => {
     if (!window.confirm("Delete every archived conversation message? Learned Memory is not affected.")) return;
@@ -136,9 +156,10 @@ export function HistoryArchiveSection() {
         >
           Clear current chat archive
         </Button>
-        <Button variant="outline" onClick={() => window.open("/api/settings/history-archive/export", "_blank")}>Export JSON</Button>
+        <Button variant="outline" disabled={isExporting} aria-busy={isExporting} onClick={() => void exportArchive()}>{isExporting ? "Exporting…" : "Export JSON"}</Button>
         <Button variant="destructive" onClick={() => void reset()}>Reset archive</Button>
       </div>
+      {notice ? <p role="status" className="text-xs text-muted-foreground">{notice}</p> : null}
       {error ? <p role="alert" className="text-xs text-destructive">{error}</p> : null}
       <div className="max-h-72 space-y-2 overflow-auto">
         {matches.map((match, i) => <article key={`${match.chat_id}-${match.created_at}-${i}`} className="rounded-md border p-2 text-xs">

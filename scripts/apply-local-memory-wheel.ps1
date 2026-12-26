@@ -202,26 +202,54 @@ main_source = (backend_root / "main.py").read_text(encoding="utf-8")
 if 'app.include_router(settings_router, prefix = "/api/settings"' not in main_source:
     raise SystemExit("The main FastAPI app does not mount settings.router at /api/settings.")
 
-# The feature wheel is installed outside the normal dependency pass. Update only the
-# package_version field, under the manifest lock, so preflight doesn't mistake this expected
-# downstream version change for an incomplete/stale install and trigger another PyPI repair.
+# The feature wheel can carry a newer requirements tree than the Desktop bundle.
+# Refresh the manifest digests only when the target venv already satisfies every boot dependency.
+requirements_root = install_manifest.installed_requirements_root(expected_venv)
+if requirements_root is None:
+    requirements_root = install_manifest.requirements_root()
+boot_requirements = requirements_root / install_manifest.BOOT_REQUIREMENT_FILE
+missing_packages = install_manifest.missing_requirements(boot_requirements)
+if missing_packages:
+    raise SystemExit(
+        "The local feature wheel is installed, but required packages are missing or incompatible: "
+        + ", ".join(missing_packages)
+        + ". Run the normal Studio dependency repair before applying this wheel."
+    )
+
+# Update package_version and requirement_files together under the manifest lock and atomic replace.
 manifest_version = install_manifest.sync_installed_package_version(
     expected_venv,
     package_name="unsloth",
+    req_root=requirements_root,
 )
 if not manifest_version:
+    missing_packages = install_manifest.missing_requirements(boot_requirements)
+    if missing_packages:
+        raise SystemExit(
+            "The local feature wheel is installed, but required packages are missing or incompatible: "
+            + ", ".join(missing_packages)
+            + ". Run the normal Studio dependency repair before applying this wheel."
+        )
     raise SystemExit(
         "Could not synchronize the existing install manifest to the locally installed "
-        "Unsloth package. Check duplicate package metadata and the install manifest."
+        "Unsloth package and its requirement digests. Check package metadata and the install manifest."
     )
 install_state = install_manifest.verify_install(root=expected_venv)
 if not install_state["ok"]:
+    missing_after_sync = install_state.get("missing") or []
+    if missing_after_sync:
+        raise SystemExit(
+            "The local feature wheel is installed, but required packages are missing or incompatible: "
+            + ", ".join(missing_after_sync)
+            + ". Run the normal Studio dependency repair before applying this wheel."
+        )
     raise SystemExit(
         "The local feature wheel is installed, but the managed environment is not complete: "
-        f"{install_state.get('reason')}. The package version was synchronized; no PyPI update was run."
+        f"{install_state.get('reason')}. The local wheel was not reconciled against PyPI."
     )
 
 print("Manifest package version:", manifest_version)
+print("Manifest requirement digests: synchronized")
 print("Python executable:", sys.executable)
 print("Python prefix:", actual_prefix)
 print("Studio package:", studio_package)

@@ -14,7 +14,7 @@ from typing import Annotated, Any, Literal, Optional, Union, get_args
 from urllib.parse import unquote, urlsplit
 
 from fastapi import APIRouter, BackgroundTasks, Depends, Header, HTTPException, Request
-from fastapi.responses import Response, StreamingResponse
+from fastapi.responses import JSONResponse, Response, StreamingResponse
 from starlette.background import BackgroundTask
 from pydantic import (
     BaseModel,
@@ -7128,7 +7128,11 @@ def search_history_archive(
 @_account_settings_router.get("/history-archive/export")
 def export_history_archive(current_subject: str = Depends(get_current_subject)):
     from core import memory_archive
-    return memory_archive.export_json()
+    return JSONResponse(
+        content=memory_archive.export_json(),
+        headers={"Content-Disposition": 'attachment; filename="history-archive.json"'},
+        media_type="application/json; charset=utf-8",
+    )
 
 
 @_account_settings_router.delete("/history-archive/chat/{chat_id}")

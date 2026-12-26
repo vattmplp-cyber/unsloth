@@ -743,30 +743,54 @@ def write_manifest(
 def sync_installed_package_version(
     root: Optional[Path] = None,
     package_name: str = "unsloth",
+    req_root: Optional[Path] = None,
+    installed: Optional[Dict[str, str]] = None,
 ) -> Optional[str]:
-    """Synchronize only the installed core package version in an existing completion manifest.
+    """Synchronize the local core wheel and requirement digests in an existing manifest.
 
-    Used after installing a downstream/local wheel outside the normal dependency pass. The
-    requirements, platform, Python, no-torch and all other completion evidence remain intact.
-    Never creates a missing manifest or accepts duplicate/unreadable package metadata.
+    This is used after installing a downstream/local wheel outside the dependency pass. It
+    refreshes package_version and requirement_files together, but only after every boot
+    requirement is present and satisfies its specifier. An incomplete environment is never
+    blessed by updating its digests. The write is protected by the manifest lock and published
+    atomically; a missing/foreign manifest or ambiguous package metadata is never accepted.
     """
     path = manifest_path(root)
     companions = () if _canonical(package_name) == "unsloth-zoo" else ("unsloth-zoo",)
+    requirements = (
+        Path(req_root)
+        if req_root is not None
+        else (installed_requirements_root(root) or requirements_root())
+    )
+    boot_requirements = requirements / BOOT_REQUIREMENT_FILE
     try:
+        # A missing or unreadable requirements file cannot be treated as an empty, satisfied pass.
+        if not boot_requirements.is_file():
+            return None
+        boot_requirements.read_text(encoding = "utf-8")
         with _manifest_lock(root) as locked:
             if not locked:
                 return None
             data = read_manifest(root)
             if data is None or _canonical(str(data.get("package") or "")) != _canonical(package_name):
                 return None
-            installed, conflict = installed_version_probe(package_name, companions)
-            if not installed or conflict:
+            missing = missing_requirements(boot_requirements, installed = installed)
+            if missing:
                 return None
-            if data.get("package_version") != installed:
-                data["package_version"] = installed
+            installed_version, conflict = installed_version_probe(package_name, companions)
+            if not installed_version or conflict:
+                return None
+            digests = requirement_digests(requirements)
+            if not digests:
+                return None
+            if (
+                data.get("package_version") != installed_version
+                or data.get("requirement_files") != digests
+            ):
+                data["package_version"] = installed_version
+                data["requirement_files"] = digests
                 if not _publish_json(path, data, only_if_present = True):
                     return None
-            return installed
+            return installed_version
     except (OSError, TypeError, ValueError):
         return None
 
