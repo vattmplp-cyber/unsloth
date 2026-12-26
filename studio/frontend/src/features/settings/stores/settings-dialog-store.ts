@@ -14,6 +14,7 @@ export const SETTINGS_TABS = [
   "characters",
   "assistants",
   "personalization",
+  "memory",
   "sandbox",
   "voice",
   "connections",
@@ -199,7 +200,7 @@ function loadInitialTab(): SettingsTab {
 const SCROLL_TARGET_TAB: Record<SettingsScrollTarget, SettingsTab> = {
   "chat-composer": "chat",
   "chat-menu": "chat",
-  "chat-memory": "personalization",
+  "chat-memory": "memory",
   "connections-remote-tools": "connections",
   "about-updates": "about",
   "agents-mcp": "agents",
@@ -233,9 +234,9 @@ export function resolveScrollRequest(
   if (target === "general-permissions" || target === "sandbox-permissions") {
     return { tab: "sandbox", target: "sandbox-permissions" };
   }
-  // Memory moved from Chat to Personalization.
+  // Legacy memory navigation now lands on the dedicated Memory tab.
   if (target === "chat-memory") {
-    return { tab: "personalization", target };
+    return { tab: "memory", target };
   }
   return { tab, target };
 }
@@ -258,7 +259,7 @@ function requestsFor(state: SettingsDialogState, tab: SettingsTab) {
       tab === "connections" ? state.connectionRequested : null,
     audioApiRequested: tab === "api-keys" ? state.audioApiRequested : null,
     memoryScopeRequested:
-      tab === "personalization" ? state.memoryScopeRequested : null,
+      tab === "memory" ? state.memoryScopeRequested : null,
   };
 }
 
@@ -302,7 +303,7 @@ export const useSettingsDialogStore = create<SettingsDialogState>((set) => ({
         // A caller that names a target replaces whatever was still pending.
         scrollTarget: target ?? pending.scrollTarget,
         memoryScopeRequested:
-          next === "personalization"
+          next === "memory"
             ? options?.memoryScope ?? pending.memoryScopeRequested
             : null,
         archivedRequested: pending.archivedRequested,
