@@ -2762,10 +2762,24 @@ def _archive_and_recall(
     }
     if not thread_id:
         return result
+    counts = {}
+    try:
+        # This FTS5 history archive is independent of the older RAG conversation archive.
+        # Keep it active even when semantic conversation recall is disabled.
+        from core import memory_archive
+
+        fts_archived = memory_archive.archive_evicted_messages(
+            thread_id, before, conversation
+        )
+        if fts_archived:
+            counts["archived_messages"] = fts_archived
+    except Exception as exc:  # noqa: BLE001 -- history indexing must never break compaction
+        logger.warning("Could not index compacted history: %s", exc)
     try:
         from core.rag import conversation_archive
 
         if not conversation_archive.enabled():
+            result["counts"] = counts
             return result
 
         # A refit can evict a turn still carrying a kept block: archive the client's wording.
@@ -2790,7 +2804,9 @@ def _archive_and_recall(
             if gone
             else 0
         )
-        counts = {"archived_messages": archived}
+        counts["archived_messages"] = max(
+            int(counts.get("archived_messages") or 0), int(archived or 0)
+        )
         if conversation_archive.can_archive(thread_id):
             from core.inference import compaction_transcript
             transcript = compaction_transcript.write(thread_id, branch_messages or before)
