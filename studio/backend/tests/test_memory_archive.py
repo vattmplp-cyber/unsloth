@@ -48,7 +48,11 @@ def archive_db(tmp_path, monkeypatch):
         "upsert_app_settings",
         lambda updates, read_back=False: settings.update(updates),
     )
-    monkeypatch.setattr(studio_db, "get_chat_thread", lambda thread_id: {"id": thread_id, "projectId": None})
+    monkeypatch.setattr(
+        studio_db,
+        "get_chat_thread",
+        lambda thread_id: {"id": thread_id, "projectId": None},
+    )
     monkeypatch.setattr(studio_db, "get_chat_project", lambda project_id: None)
     return settings, connect
 
@@ -115,7 +119,7 @@ def test_insert_ignore_and_fallback_message_id_are_deterministic(archive_db):
         conn.close()
 
 
-def test_delete_and_reset_keep_external_content_fts_in_sync_and_preserve_learned_memory(archive_db):
+def test_delete_and_reset_sync_fts_and_preserve_learned_memory(archive_db):
     _, connect = archive_db
     conn = connect()
     try:
@@ -186,9 +190,8 @@ def test_this_chat_clamps_scope_and_all_chats_can_search_cross_chat(archive_db):
     memory_archive.archive_messages("chat-b", [_message("user", "shared phrase from B")])
 
     settings["memory_mode:chat-a"] = "this_chat"
-    assert [row["chat_id"] for row in memory_archive.search(
-        "shared phrase", chat_id="chat-a", scope="all"
-    )] == ["chat-a"]
+    current = memory_archive.search("shared phrase", chat_id="chat-a", scope="all")
+    assert [row["chat_id"] for row in current] == ["chat-a"]
     assert "scope" not in chat_memory.recall_offer("chat-a")[0]["function"]["parameters"]["properties"]
 
     settings["memory_mode:chat-a"] = "all_chats"
@@ -198,7 +201,7 @@ def test_this_chat_clamps_scope_and_all_chats_can_search_cross_chat(archive_db):
     assert "scope" in chat_memory.recall_offer("chat-a")[0]["function"]["parameters"]["properties"]
 
 
-def test_compaction_archive_hook_counts_evictions_and_transcript_link_stays_idempotent(archive_db):
+def test_compaction_archive_counts_evictions_and_preserves_transcript(archive_db):
     _, _ = archive_db
     before = [
         _message("user", "old compacted turn", id="old"),
