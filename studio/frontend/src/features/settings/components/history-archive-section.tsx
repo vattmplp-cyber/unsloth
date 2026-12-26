@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { SettingsSection } from "./settings-section";
 import { SettingsRow } from "./settings-row";
+import { useChatRuntimeStore } from "@/features/chat/stores/chat-runtime-store";
 
 type ArchiveSettings = {
   archiveEnabled: boolean;
@@ -33,6 +34,7 @@ export function HistoryArchiveSection() {
   const [scope, setScope] = useState<"current" | "all">("current");
   const [matches, setMatches] = useState<Match[]>([]);
   const [error, setError] = useState("");
+  const activeChatId = useChatRuntimeStore((state) => state.activeThreadId);
   const refresh = async () => {
     const [s, n] = await Promise.all([
       request<ArchiveSettings>("/api/settings/history-archive/settings"),
@@ -55,6 +57,15 @@ export function HistoryArchiveSection() {
       const params = new URLSearchParams({ query, scope });
       const result = await request<{ results: Match[] }>(`/api/settings/history-archive/search?${params}`);
       setMatches(result.results);
+    } catch (e) { setError(String(e)); }
+  };
+  const clearCurrentChat = async () => {
+    if (!activeChatId) return;
+    if (!window.confirm("Delete archived messages for this chat? Learned Memory is not affected.")) return;
+    try {
+      await request(`/api/settings/history-archive/chat/${encodeURIComponent(activeChatId)}`, { method: "DELETE" });
+      setMatches((current) => current.filter((match) => match.chat_id !== activeChatId));
+      await refresh();
     } catch (e) { setError(String(e)); }
   };
   const reset = async () => {
@@ -94,6 +105,14 @@ export function HistoryArchiveSection() {
         <Input aria-label="Test archive search" placeholder="Search archived messages…" value={query} onChange={(e) => setQuery(e.target.value)} />
         <select className="rounded-md border bg-background px-2 text-sm" value={scope} onChange={(e) => setScope(e.target.value as "current" | "all")}><option value="current">Current chat</option><option value="all">All chats</option></select>
         <Button variant="outline" disabled={!query.trim()} onClick={() => void search()}>Search</Button>
+        <Button
+          variant="outline"
+          disabled={!activeChatId}
+          title={activeChatId ? "Delete archived messages for the active chat" : "Open a saved chat to clear its archive"}
+          onClick={() => void clearCurrentChat()}
+        >
+          Clear current chat archive
+        </Button>
         <Button variant="outline" onClick={() => window.open("/api/settings/history-archive/export", "_blank")}>Export JSON</Button>
         <Button variant="destructive" onClick={() => void reset()}>Reset archive</Button>
       </div>
