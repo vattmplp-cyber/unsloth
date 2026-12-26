@@ -211,7 +211,10 @@ def test_find_frontend_dist_prefers_managed_venv_when_launcher_is_outside_it(tmp
         studio_home / "unsloth_studio" / "Lib" / "site-packages"
         / "studio" / "frontend" / "dist"
     )
-    global_dist = tmp_path / "uv" / "python" / "Lib" / "site-packages" / "studio" / "frontend" / "dist"
+    global_dist = (
+        tmp_path / "uv" / "python" / "Lib" / "site-packages"
+        / "studio" / "frontend" / "dist"
+    )
     for dist in (managed_dist, global_dist):
         dist.mkdir(parents = True)
         (dist / "index.html").write_text("<!doctype html>", encoding = "utf-8")

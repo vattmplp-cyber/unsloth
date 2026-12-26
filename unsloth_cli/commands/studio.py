@@ -675,7 +675,7 @@ def _clear_hsa_override_before_launch(silent: bool = False) -> Optional[str]:
 
 def _find_run_py() -> Optional[Path]:
     venv_dir = STUDIO_HOME / "unsloth_studio"
-    managed_candidates = []
+    managed_candidates: List[Path] = []
     for pattern in (
         "lib/python*/site-packages/studio/backend/run.py",
         "Lib/site-packages/studio/backend/run.py",

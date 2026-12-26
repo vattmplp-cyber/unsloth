@@ -173,8 +173,10 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
           @'
+          import ast
           import glob
           import pathlib
+          import re
           import sys
           import zipfile
 
@@ -205,6 +207,12 @@ jobs:
               sys.exit("Feature wheel does not contain the History Archive settings route.")
           if "in_managed_venv = _running_in_studio_venv(venv_dir)" not in studio_cli:
               sys.exit("Feature wheel does not prefer the managed backend for an external launcher.")
+          try:
+              ast.parse(studio_cli)
+          except SyntaxError as error:
+              sys.exit(f"Packaged Studio launcher has invalid Python syntax: {error}")
+          if "executable=%s prefix=%s backend_entry=%s" not in pathlib.Path("studio/backend/run.py").read_text(encoding="utf-8"):
+              sys.exit("Backend startup log does not identify the Python executable and backend entrypoint.")
           installer = pathlib.Path("scripts/apply-local-memory-wheel.ps1").read_text(encoding="utf-8-sig")
           if "$verify | & $Python -" not in installer:
               sys.exit("Windows installer must pass verification Python through stdin (PowerShell 5.1 safe).")
@@ -212,9 +220,31 @@ jobs:
               sys.exit("Windows installer still uses PowerShell-unsafe multiline -c argument passing.")
           if "settings_routes._account_settings_router.routes" not in installer:
               sys.exit("Windows installer does not verify the account settings router.")
+          if "desktop_studio_home" not in installer:
+              sys.exit("Windows installer does not follow the Desktop-selected Studio home.")
+          verify_match = re.search(r"(?ms)^\\$verify = @'\\n(.*?)\\n'@\\n\\$previousExpectedVenv", installer)
+          if verify_match is None:
+              sys.exit("Could not locate the embedded Python verification script.")
+          try:
+              compile(verify_match.group(1), "<apply-local-memory-wheel verification>", "exec")
+          except SyntaxError as error:
+              sys.exit(f"Embedded installer verification has invalid Python syntax: {error}")
           print(f"Validated feature backend schema, routes, launcher selection and PowerShell installer: {wheels[0]}")
           '@ | python -
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          $tokens = $null
+          $parseErrors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile(
+            (Join-Path $env:GITHUB_WORKSPACE 'scripts/apply-local-memory-wheel.ps1'),
+            [ref]$tokens,
+            [ref]$parseErrors
+          ) | Out-Null
+          if ($parseErrors.Count -gt 0) {
+            $parseErrors | ForEach-Object { Write-Error $_.Message }
+            exit 1
+          }
+          Write-Host 'PowerShell installer syntax validated.'
 
       - name: Stage Windows installer, backend wheel and apply script
         shell: pwsh
