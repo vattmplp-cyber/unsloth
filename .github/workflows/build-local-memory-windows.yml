@@ -1,0 +1,260 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Build a Windows installer plus the exact backend wheel for the local-memory feature branch.
+
+name: Local Memory Windows Build
+
+on:
+  push:
+    branches:
+      - feat/local-memory-fts5
+    paths:
+      - '.github/workflows/build-local-memory-windows.yml'
+      - 'scripts/apply-local-memory-wheel.ps1'
+      - 'studio/**'
+      - 'studio/backend/**'
+      - 'install.ps1'
+      - 'pyproject.toml'
+      - 'unsloth/**'
+      - 'scripts/**'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: local-memory-windows-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build feature-branch Windows installer + backend
+    runs-on: windows-latest
+    timeout-minutes: 120
+
+    steps:
+      - name: Checkout exact triggering commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+
+      - name: Setup Python for wheel build and lockfile audit
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+
+      - name: Lockfile supply-chain audit
+        run: python scripts/lockfile_supply_chain_audit.py
+
+      - name: Install pinned Tauri CLI
+        run: npm ci --prefix studio --no-fund --no-audit
+
+      - name: Verify pinned Tauri CLI
+        shell: pwsh
+        run: |
+          $actual = (& npx --prefix studio tauri --version | Out-String).Trim()
+          if ($LASTEXITCODE -ne 0 -or $actual -ne 'tauri-cli 2.10.1') {
+            throw "Expected tauri-cli 2.10.1, got '$actual'"
+          }
+          Write-Host $actual
+
+      - name: Install frontend dependencies
+        working-directory: studio/frontend
+        run: npm ci --no-fund --no-audit
+
+      - name: Frontend typecheck
+        working-directory: studio/frontend
+        run: npm run typecheck
+
+      - name: Install Rust stable (MSVC x64 default target)
+        uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8 # stable @ 2026-03-27
+
+      - name: Set unique unsigned Desktop version
+        shell: pwsh
+        env:
+          APP_VERSION: 0.1.940-zlocalmemory.${{ github.run_number }}
+        run: |
+          @'
+          import json
+          import os
+          import pathlib
+          import re
+          import subprocess
+          import sys
+
+          app_version = os.environ["APP_VERSION"]
+          cargo_toml = pathlib.Path("studio/src-tauri/Cargo.toml")
+          lines = cargo_toml.read_text(encoding="utf-8").splitlines(keepends=True)
+          in_package = False
+          patched = False
+          for index, line in enumerate(lines):
+              stripped = line.strip()
+              if stripped == "[package]":
+                  in_package = True
+                  continue
+              if stripped.startswith("[") and stripped.endswith("]"):
+                  in_package = False
+              if in_package and re.fullmatch(r'version\s*=\s*"[^"]+"', stripped):
+                  lines[index] = f'version = "{app_version}"\n'
+                  patched = True
+                  break
+          if not patched:
+              sys.exit("Could not patch [package] version in studio/src-tauri/Cargo.toml")
+          cargo_toml.write_text("".join(lines), encoding="utf-8")
+
+          cargo_lock = pathlib.Path("studio/src-tauri/Cargo.lock")
+          lock_text = cargo_lock.read_text(encoding="utf-8")
+          lock_text, count = re.subn(
+              r'(?m)(^\\[\\[package\\]\\]\\nname = "unsloth-studio"\\nversion = ")[^"]+(")',
+              lambda match: f"{match.group(1)}{app_version}{match.group(2)}",
+              lock_text,
+          )
+          if count != 1:
+              sys.exit(f"Could not patch unsloth-studio in Cargo.lock (matches={count})")
+          cargo_lock.write_text(lock_text, encoding="utf-8")
+
+          metadata = pathlib.Path(os.environ["RUNNER_TEMP"]) / "cargo-metadata.json"
+          with metadata.open("w", encoding="utf-8") as output:
+              subprocess.run(
+                  ["cargo", "metadata", "--locked", "--no-deps", "--format-version", "1"],
+                  cwd=cargo_toml.parent,
+                  check=True,
+                  stdout=output,
+              )
+          packages = json.loads(metadata.read_text(encoding="utf-8"))["packages"]
+          versions = [p["version"] for p in packages if p["name"] == "unsloth-studio"]
+          if versions != [app_version]:
+              sys.exit(f"Cargo metadata version mismatch: expected {app_version}, got {versions}")
+          print(f"Building Desktop version {app_version}")
+          '@ | python -
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Prefetch Tauri Windows bundler tools
+        shell: pwsh
+        run: .github/scripts/prefetch-tauri-windows-tools.ps1
+
+      - name: Build release executable and unsigned NSIS installer
+        working-directory: studio
+        shell: pwsh
+        env:
+          UNSLOTH_DESKTOP_BACKEND_VERSION: '2026.8.4'
+          TAURI_SIGNING_PRIVATE_KEY: ''
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ''
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $configPath = Join-Path $env:RUNNER_TEMP 'tauri-build-only.conf.json'
+          @'
+          {
+            "bundle": {
+              "createUpdaterArtifacts": false,
+              "windows": {
+                "signCommand": null
+              }
+            }
+          }
+          '@ | Set-Content -Path $configPath -Encoding utf8
+          npx --prefix . tauri build --bundles nsis --config "$configPath" --verbose
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Build backend wheel from this exact feature commit
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          python -m pip install build
+          python -m build --wheel --outdir "$env:GITHUB_WORKSPACE\dist\local-memory"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          @'
+          import glob
+          import pathlib
+          import sys
+          import zipfile
+
+          wheels = glob.glob("dist/local-memory/unsloth-*.whl")
+          if len(wheels) != 1:
+              sys.exit(f"Expected one unsloth wheel, found: {wheels}")
+          required = {
+              "studio/backend/core/memory_archive.py",
+              "studio/backend/core/chat_memory.py",
+              "studio/backend/routes/settings.py",
+              "studio/frontend/dist/index.html",
+          }
+          with zipfile.ZipFile(wheels[0]) as archive:
+              names = set(archive.namelist())
+          missing = sorted(required - names)
+          if missing:
+              sys.exit(f"Feature wheel is incomplete; missing: {missing}")
+          print(f"Validated feature backend wheel: {wheels[0]}")
+          '@ | python -
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Stage Windows installer, backend wheel and apply script
+        shell: pwsh
+        env:
+          APP_VERSION: 0.1.940-zlocalmemory.${{ github.run_number }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $stage = Join-Path $env:GITHUB_WORKSPACE 'local-memory-windows'
+          New-Item -ItemType Directory -Path $stage -Force | Out-Null
+
+          $releaseDir = Join-Path $env:GITHUB_WORKSPACE 'studio/src-tauri/target/release'
+          $installerDir = Join-Path $releaseDir 'bundle/nsis'
+          $installers = @(Get-ChildItem -LiteralPath $installerDir -Filter '*.exe' -File)
+          if ($installers.Count -ne 1) {
+            throw "Expected exactly one x64 NSIS installer in $installerDir; found $($installers.Count)."
+          }
+          Copy-Item -LiteralPath $installers[0].FullName -Destination (Join-Path $stage 'Unsloth-Local-Memory-Windows-x64.exe')
+          Copy-Item -LiteralPath (Join-Path $releaseDir 'unsloth-studio.exe') -Destination $stage
+
+          $wheels = @(Get-ChildItem -LiteralPath (Join-Path $env:GITHUB_WORKSPACE 'dist/local-memory') -Filter 'unsloth-*.whl' -File)
+          if ($wheels.Count -ne 1) { throw "Expected exactly one feature backend wheel; found $($wheels.Count)." }
+          Copy-Item -LiteralPath $wheels[0].FullName -Destination $stage
+          Copy-Item -LiteralPath (Join-Path $env:GITHUB_WORKSPACE 'scripts/apply-local-memory-wheel.ps1') -Destination $stage
+
+          $readme = @"
+          UNSLOTH STUDIO — LOCAL MEMORY WINDOWS BUILD
+          Desktop version: $env:APP_VERSION
+          Source commit: $env:GITHUB_SHA
+          Architecture: Windows x64
+          Signing: unsigned NSIS installer (Windows SmartScreen may warn)
+
+          INSTALL
+          1. Extract this entire artifact ZIP to a normal folder.
+          2. Run Unsloth-Local-Memory-Windows-x64.exe and finish installation.
+          3. Launch Unsloth once and let its first-run backend installation finish.
+          4. Exit Unsloth completely, including its tray process.
+          5. Open PowerShell in this extracted folder and run:
+               Set-ExecutionPolicy -Scope Process Bypass
+               .\apply-local-memory-wheel.ps1
+             For a custom Studio home:
+               .\apply-local-memory-wheel.ps1 -StudioHome 'C:\path\to\studio'
+          6. Start Unsloth again. The local-memory backend from this exact commit is now installed.
+
+          KEEP YOUR DATA
+          The apply script replaces only the installed Python package using --no-deps.
+          It does not delete or reset chats, settings, the shared Studio database, or local model files.
+          The archive remains in the existing Studio data directory.
+
+          CONTENTS
+          - Unsloth-Local-Memory-Windows-x64.exe — unsigned desktop installer
+          - unsloth-studio.exe — desktop executable
+          - unsloth-*.whl — backend and frontend package from this commit
+          - apply-local-memory-wheel.ps1 — installs the local wheel into the Studio virtual environment
+          "@
+          Set-Content -LiteralPath (Join-Path $stage 'README-LOCAL-MEMORY.txt') -Value $readme -Encoding utf8
+
+      - name: Upload complete Local Memory Windows build
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: unsloth-local-memory-windows-${{ github.run_number }}
+          path: local-memory-windows/*
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
