@@ -32,6 +32,11 @@ def _memory_status(thread_id):
         return "project_disabled", None
     if studio_db.get_app_setting("memory_disabled:" + thread_id, False):
         return "thread_disabled", None
+    # The history-archive selector is authoritative for learned memory too. Import lazily
+    # to avoid a module cycle: memory_archive.pin_to_memory delegates back to this module.
+    from core import memory_archive
+    if memory_archive.chat_mode(thread_id) == "off":
+        return "thread_disabled", None
     return "enabled", {**thread, "memoryMode": mode}
 
 
