@@ -150,6 +150,7 @@ jobs:
         shell: pwsh
         env:
           UNSLOTH_DESKTOP_BACKEND_VERSION: '2026.8.4'
+          UNSLOTH_DISABLE_RELEASE_AUTO_REPAIR: '1'
           TAURI_SIGNING_PRIVATE_KEY: ''
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ''
         run: |
@@ -245,7 +246,10 @@ jobs:
               compile(verify_code, "<apply-local-memory-wheel verification>", "exec")
           except SyntaxError as error:
               sys.exit(f"Embedded installer verification has invalid Python syntax: {error}")
-          print(f"Validated feature backend schema, routes, launcher selection and PowerShell installer: {wheels[0]}")
+          workflow = pathlib.Path(".github/workflows/build-local-memory-windows.yml").read_text(encoding="utf-8")
+          if "UNSLOTH_DISABLE_RELEASE_AUTO_REPAIR: '1'" not in workflow:
+              sys.exit("Custom Windows Desktop build must disable automatic launch-time backend repair.")
+          print(f"Validated feature backend schema, routes, launcher selection, repair policy and PowerShell installer: {wheels[0]}")
           '@ | python -
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
