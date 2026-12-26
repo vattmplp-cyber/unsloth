@@ -109,6 +109,8 @@ const TAB_LOADERS = {
     import("./tabs/personalization-tab").then((m) => ({
       default: m.PersonalizationTab,
     })),
+  memory: () =>
+    import("./tabs/memory-tab").then((m) => ({ default: m.MemoryTab })),
   sandbox: () =>
     import("./tabs/sandbox-tab").then((m) => ({ default: m.SandboxTab })),
   browser: () =>
@@ -305,6 +307,11 @@ const TABS: TabDef[] = [
   {
     id: "personalization",
     labelKey: "settings.tabs.personalization",
+    icon: PersonalizationIcon,
+  },
+  {
+    id: "memory",
+    labelKey: "settings.tabs.memory",
     icon: PersonalizationIcon,
   },
   {
