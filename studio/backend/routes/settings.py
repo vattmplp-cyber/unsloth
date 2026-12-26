@@ -7058,6 +7058,29 @@ def put_history_archive_settings(
         raise HTTPException(status_code = 422, detail = str(exc)) from exc
 
 
+
+class ChatMemoryModePayload(BaseModel):
+    model_config = ConfigDict(extra = "forbid")
+    chat_id: StrictStr = Field(min_length = 1)
+    mode: Literal["off", "this_chat", "all_chats"]
+
+
+@_account_settings_router.put("/history-archive/chat-mode")
+def put_history_archive_chat_mode(
+    payload: ChatMemoryModePayload,
+    current_subject: str = Depends(get_current_subject),
+    _ui_session: None = Depends(_require_ui_session),
+):
+    from storage import studio_db
+    if not studio_db.get_chat_thread(payload.chat_id):
+        raise HTTPException(status_code = 404, detail = "Chat not found.")
+    studio_db.upsert_app_settings({
+        "memory_mode:" + payload.chat_id: payload.mode,
+        "memory_disabled:" + payload.chat_id: payload.mode == "off",
+    }, read_back = False)
+    return {"chat_id": payload.chat_id, "mode": payload.mode}
+
+
 @_account_settings_router.get("/history-archive/stats")
 def get_history_archive_stats(current_subject: str = Depends(get_current_subject)):
     from core import memory_archive
