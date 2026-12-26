@@ -762,6 +762,7 @@ export function SettingsDialog() {
     characters: null,
     assistants: null,
     personalization: null,
+    memory: null,
     sandbox: null,
     browser: null,
     "computer-use": null,

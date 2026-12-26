@@ -73,7 +73,18 @@ export function HistoryArchiveSection() {
     try { await request("/api/settings/history-archive/reset", { method: "POST" }); setMatches([]); await refresh(); }
     catch (e) { setError(String(e)); }
   };
-  if (!settings) return <SettingsSection title="History Archive" description={error || "Loading local archive settings…"} />;
+  if (!settings) {
+    return (
+      <SettingsSection title="History Archive">
+        <p
+          role={error ? "alert" : "status"}
+          className="py-3 text-xs text-muted-foreground"
+        >
+          {error || "Loading local archive settings…"}
+        </p>
+      </SettingsSection>
+    );
+  }
   return (
     <SettingsSection title="History Archive" description="Local full-text search over messages removed by context compaction. Stored in the shared Studio database.">
       <SettingsRow label="Enable History Archive" description="Allow local indexing and recall of compacted messages.">

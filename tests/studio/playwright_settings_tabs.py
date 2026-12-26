@@ -30,6 +30,7 @@ TABS = [
     "resources",
     "chat",
     "personalization",
+    "memory",
     "voice",
     "connections",
     "connectors",

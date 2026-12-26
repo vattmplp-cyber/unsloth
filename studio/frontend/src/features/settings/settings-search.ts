@@ -344,9 +344,11 @@ export const SETTINGS_SEARCH_INDEX: Record<SettingsTab, TranslationKey[]> = {
   connections: [],
   connectors: ["settings.tabs.connectors"],
   personalization: [
+    "settings.chat.globalSystemPrompt.label",
+  ],
+  memory: [
     "settings.chat.memory.title",
     "settings.chat.memory.enable",
-    "settings.chat.globalSystemPrompt.label",
   ],
   voice: [
     "settings.voice.dictation.sectionTitle",

@@ -164,6 +164,7 @@ const SETTINGS_TAB_LABELS: Record<SettingsTab, TranslationKey> = {
   resources: "settings.tabs.resources",
   chat: "settings.tabs.chat",
   personalization: "settings.tabs.personalization",
+  memory: "settings.tabs.memory",
   voice: "settings.tabs.voice",
   connections: "settings.tabs.connections",
   connectors: "settings.tabs.connectors",

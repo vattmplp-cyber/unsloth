@@ -897,15 +897,41 @@ def test_memory_does_not_restore_unsafe_launcher_tools(db, monkeypatch, ui_event
         )
         names = inf._catalog_names(tools)
         assert "update_memory" in names
+        assert "recall_history" in names
         if ui_events and not replay:
             assert "terminal" in names
         else:
-            assert names == ["update_memory"]
+            assert names == ["update_memory", "recall_history"]
         assert not inf._confirm_gate_has_no_channel(payload, ui_events, names)
         if not ui_events:
             assert inf._confirm_gate_has_no_channel(payload, False, ["terminal"])
     finally:
         reset_tool_policy()
+
+
+@pytest.mark.parametrize(
+    ("archive_enabled", "mode", "expected"),
+    [
+        (True, "all_chats", True),
+        (True, "this_chat", True),
+        (True, "off", False),
+        (False, "all_chats", False),
+    ],
+)
+def test_recall_history_offer_is_gated_by_archive_and_chat_mode(
+    monkeypatch, archive_enabled, mode, expected
+):
+    from core import memory_archive
+
+    monkeypatch.setattr(
+        memory_archive,
+        "settings",
+        lambda: {"archiveEnabled": archive_enabled, "defaultRecallScope": "current"},
+    )
+    monkeypatch.setattr(memory_archive, "chat_mode", lambda _thread_id: mode)
+
+    names = [tool["function"]["name"] for tool in memory.recall_offer("chat")]
+    assert ("recall_history" in names) is expected
 
 
 def test_explicit_memory_scope_takes_priority(db):
