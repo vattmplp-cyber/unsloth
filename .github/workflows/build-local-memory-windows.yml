@@ -86,7 +86,6 @@ jobs:
           import json
           import os
           import pathlib
-          import re
           import subprocess
           import sys
 
@@ -222,11 +221,15 @@ jobs:
               sys.exit("Windows installer does not verify the account settings router.")
           if "desktop_studio_home" not in installer:
               sys.exit("Windows installer does not follow the Desktop-selected Studio home.")
-          verify_match = re.search(r"(?ms)^\\$verify = @'\\n(.*?)\\n'@\\n\\$previousExpectedVenv", installer)
-          if verify_match is None:
+          verify_start_marker = "$verify = @'\\n"
+          verify_end_marker = "\\n'@\\n$previousExpectedVenv"
+          verify_start = installer.find(verify_start_marker)
+          verify_end = installer.find(verify_end_marker, verify_start + len(verify_start_marker))
+          if verify_start < 0 or verify_end < 0:
               sys.exit("Could not locate the embedded Python verification script.")
+          verify_code = installer[verify_start + len(verify_start_marker):verify_end]
           try:
-              compile(verify_match.group(1), "<apply-local-memory-wheel verification>", "exec")
+              compile(verify_code, "<apply-local-memory-wheel verification>", "exec")
           except SyntaxError as error:
               sys.exit(f"Embedded installer verification has invalid Python syntax: {error}")
           print(f"Validated feature backend schema, routes, launcher selection and PowerShell installer: {wheels[0]}")

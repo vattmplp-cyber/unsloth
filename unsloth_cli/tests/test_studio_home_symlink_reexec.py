@@ -240,3 +240,17 @@ def test_find_run_py_keeps_current_package_when_already_in_managed_venv(tmp_path
     monkeypatch.setattr(sys, "prefix", str(venv))
 
     assert studio_mod._find_run_py() == package_run
+
+def test_find_run_py_does_not_fall_back_to_unrelated_global_wheel(tmp_path, monkeypatch):
+    studio_mod = _studio()
+    studio_home = tmp_path / "studio-home"
+    uv_site = tmp_path / "uv" / "python" / "Lib" / "site-packages"
+    global_run = uv_site / "studio" / "backend" / "run.py"
+    global_run.parent.mkdir(parents = True)
+    global_run.write_text("# unrelated global backend\\n", encoding = "utf-8")
+
+    monkeypatch.setattr(studio_mod, "STUDIO_HOME", studio_home)
+    monkeypatch.setattr(studio_mod, "_PACKAGE_ROOT", uv_site)
+    monkeypatch.setattr(sys, "prefix", str(tmp_path / "uv" / "python"))
+
+    assert studio_mod._find_run_py() is None

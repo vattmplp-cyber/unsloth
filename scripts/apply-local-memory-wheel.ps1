@@ -97,6 +97,14 @@ from core import memory_archive
 from models.providers import ProviderReasoningConfig
 from routes import settings as settings_routes
 
+expected_settings_routes = (backend_root / "routes" / "settings.py").resolve()
+actual_settings_routes = pathlib.Path(inspect.getfile(settings_routes)).resolve()
+if actual_settings_routes != expected_settings_routes:
+    raise SystemExit(
+        f"Wrong History Archive routes module loaded: expected {expected_settings_routes}, "
+        f"got {actual_settings_routes}"
+    )
+
 expected_archive = (backend_root / "core" / "memory_archive.py").resolve()
 actual_archive = pathlib.Path(inspect.getfile(memory_archive)).resolve()
 if actual_archive != expected_archive:
