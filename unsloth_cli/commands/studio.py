@@ -719,6 +719,15 @@ def _clear_hsa_override_before_launch(silent: bool = False) -> Optional[str]:
     return _arch
 
 
+def _path_is_within(path: Path, root: Path) -> bool:
+    """Return whether a resolved path is inside a root, including Windows drive/case semantics."""
+    try:
+        path.resolve().relative_to(root.resolve())
+        return True
+    except (OSError, RuntimeError, ValueError):
+        return False
+
+
 def _find_run_py() -> Optional[Path]:
     venv_dir = _managed_studio_venv_dir()
     managed_candidates: List[Path] = []
@@ -728,12 +737,17 @@ def _find_run_py() -> Optional[Path]:
     ):
         managed_candidates.extend(sorted(venv_dir.glob(pattern)))
 
-    # Desktop launches the interpreter beside unsloth.exe in this managed venv. When the
-    # launcher CLI was imported from another Python (commonly uv's global Python), never hand
-    # that interpreter's run.py to the managed venv: run.py's directory becomes sys.path[0] and
-    # would make the old backend modules shadow the freshly installed wheel.
+    # The CLI may be imported via an inherited PYTHONPATH even when sys.prefix is the managed
+    # venv. Accept _PACKAGE_ROOT only when it belongs to that venv or is an intentional source
+    # checkout; a globally installed uv package must never shadow the target backend.
     in_managed_venv = _running_in_studio_venv(venv_dir)
-    if not in_managed_venv:
+    package_root_is_managed = _path_is_within(_PACKAGE_ROOT, venv_dir)
+    package_root_is_source = (_PACKAGE_ROOT / "pyproject.toml").is_file()
+    package_root_is_usable = package_root_is_managed or package_root_is_source
+
+    if not (in_managed_venv and package_root_is_usable):
+        # run.py's directory becomes sys.path[0]; prefer the target wheel so old modules cannot
+        # shadow the newly installed backend, even when the launcher itself has the right prefix.
         for candidate in managed_candidates:
             if candidate.is_file():
                 return candidate
@@ -744,14 +758,8 @@ def _find_run_py() -> Optional[Path]:
                 return candidate
 
     package_run = _PACKAGE_ROOT / "studio" / "backend" / "run.py"
-    if package_run.is_file():
-        # A source checkout is a legitimate fallback for development. A wheel installed in
-        # another Python's site-packages is not: launching it with the managed interpreter
-        # recreates the mixed-version backend this resolver is meant to prevent.
-        package_root_is_source = (_PACKAGE_ROOT / "pyproject.toml").is_file()
-        if in_managed_venv or package_root_is_source:
-            return package_run
-        return None
+    if package_run.is_file() and package_root_is_usable:
+        return package_run
     for candidate in managed_candidates:
         if candidate.is_file():
             return candidate
@@ -895,13 +903,15 @@ def _find_frontend_dist() -> Optional[Path]:
 
     package_candidate = _PACKAGE_ROOT / "studio" / "frontend" / "dist"
     in_managed_venv = _running_in_studio_venv(venv_dir)
-    if in_managed_venv:
+    package_root_is_managed = _path_is_within(_PACKAGE_ROOT, venv_dir)
+    package_root_is_source = (_PACKAGE_ROOT / "pyproject.toml").is_file()
+    if in_managed_venv and (package_root_is_managed or package_root_is_source):
         candidates = [package_candidate, *managed_candidates]
     else:
         candidates = list(managed_candidates)
-        # Permit an editable checkout for development, but do not serve a frontend from an
-        # unrelated globally installed wheel when Desktop targets another venv.
-        if (_PACKAGE_ROOT / "pyproject.toml").is_file():
+        # Permit an editable checkout for development, but never serve a frontend from another
+        # globally installed wheel even if PYTHONPATH is inherited by the managed interpreter.
+        if package_root_is_source:
             candidates.append(package_candidate)
     seen: set[Path] = set()
     for c in candidates:

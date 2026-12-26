@@ -307,3 +307,24 @@ def test_managed_venv_selection_prefers_complete_legacy_over_partial_new(tmp_pat
     monkeypatch.setattr(studio_mod.platform, "system", lambda: "Windows")
 
     assert studio_mod._managed_studio_venv_dir() == old_base
+
+def test_find_run_py_ignores_global_pythonpath_even_when_sys_prefix_is_managed(tmp_path, monkeypatch):
+    studio_mod = _studio()
+    studio_home = tmp_path / "studio-home"
+    venv = studio_home / "unsloth_studio"
+    managed_site = venv / "Lib" / "site-packages"
+    managed_run = managed_site / "studio" / "backend" / "run.py"
+    managed_run.parent.mkdir(parents = True)
+    managed_run.write_text("# managed venv backend\\n", encoding = "utf-8")
+
+    uv_site = tmp_path / "uv" / "python" / "Lib" / "site-packages"
+    global_run = uv_site / "studio" / "backend" / "run.py"
+    global_run.parent.mkdir(parents = True)
+    global_run.write_text("# inherited PYTHONPATH backend\\n", encoding = "utf-8")
+
+    monkeypatch.setattr(studio_mod, "STUDIO_HOME", studio_home)
+    monkeypatch.setattr(studio_mod, "_PACKAGE_ROOT", uv_site)
+    # sys.prefix is correct, but unsloth_cli itself was imported from the global Python.
+    monkeypatch.setattr(sys, "prefix", str(venv))
+
+    assert studio_mod._find_run_py() == managed_run
