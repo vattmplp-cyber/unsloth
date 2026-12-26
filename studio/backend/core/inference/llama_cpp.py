@@ -2943,6 +2943,7 @@ def _archive_and_recall(
         result["counts"] = counts
     except Exception as exc:
         logger.warning("Could not archive or recall compacted turns: %s", exc)
+        result["counts"] = counts
     return result
 
 
