@@ -74,6 +74,11 @@ fn configure_tauri_update_environment(cmd: &mut Command) {
         "UNSLOTH_DESKTOP_BACKEND_VERSION",
         crate::preflight::expected_backend_version(),
     );
+    // The downstream Desktop ships a custom unsloth wheel. Its repair/update flow must not
+    // reconcile that package against PyPI, where a lower official version may be available.
+    if option_env!("UNSLOTH_PRESERVE_BACKEND_PACKAGES") == Some("1") {
+        cmd.env("SKIP_STUDIO_BASE", "1");
+    }
 }
 
 // The shell holds the POSIX flock around the update child, so the CLI must inherit the gate.
@@ -596,6 +601,23 @@ mod tests {
             assert!(cmd.get_envs().any(|(key, value)| {
                 key == OsStr::new(name) && value == Some(OsStr::new(expected))
             }));
+        }
+    }
+
+    #[test]
+    fn custom_build_preserves_backend_packages_during_tauri_update() {
+        use std::ffi::OsStr;
+
+        let mut cmd = Command::new("unused");
+        configure_tauri_update_environment(&mut cmd);
+        let value = cmd
+            .get_envs()
+            .find(|(key, _)| key == OsStr::new("SKIP_STUDIO_BASE"))
+            .and_then(|(_, value)| value);
+        if option_env!("UNSLOTH_PRESERVE_BACKEND_PACKAGES") == Some("1") {
+            assert_eq!(value, Some(OsStr::new("1")));
+        } else {
+            assert_eq!(value, None);
         }
     }
 

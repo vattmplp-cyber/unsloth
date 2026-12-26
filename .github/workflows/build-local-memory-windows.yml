@@ -74,19 +74,28 @@ jobs:
         working-directory: studio/frontend
         run: npm run typecheck
 
+      - name: Build frontend for Rust Tauri context tests
+        working-directory: studio/frontend
+        run: npm run build
+
       - name: Install Rust stable (MSVC x64 default target)
         uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8 # stable @ 2026-03-27
 
-      - name: Test managed Desktop isolation and custom auto-repair policy
+      - name: Test managed Desktop isolation and custom backend preservation
         working-directory: studio/src-tauri
         env:
           UNSLOTH_DISABLE_RELEASE_AUTO_REPAIR: '1'
+          UNSLOTH_PRESERVE_BACKEND_PACKAGES: '1'
         run: |
           cargo test --locked --bin unsloth-studio process::tests::managed_children_do_not_inherit_global_python_bootstrap_overrides
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           cargo test --locked --bin unsloth-studio preflight::tests::custom_release_can_disable_launch_time_auto_repair
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           cargo test --locked --bin unsloth-studio preflight::tests::release_auto_repair_uses_the_build_time_override
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cargo test --locked --bin unsloth-studio update::tests::custom_build_preserves_backend_packages_during_tauri_update
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cargo test --locked --bin unsloth-studio install::tests::custom_repair_preserves_the_installed_backend_but_first_install_does_not
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Set unique unsigned Desktop version
@@ -159,6 +168,7 @@ jobs:
         env:
           UNSLOTH_DESKTOP_BACKEND_VERSION: '2026.8.4'
           UNSLOTH_DISABLE_RELEASE_AUTO_REPAIR: '1'
+          UNSLOTH_PRESERVE_BACKEND_PACKAGES: '1'
           TAURI_SIGNING_PRIVATE_KEY: ''
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ''
         run: |
@@ -215,6 +225,10 @@ jobs:
               settings_routes = archive.read("studio/backend/routes/settings.py").decode("utf-8")
               studio_cli = archive.read("unsloth_cli/commands/studio.py").decode("utf-8")
           installer = pathlib.Path("scripts/apply-local-memory-wheel.ps1").read_text(encoding="utf-8-sig")
+          setup_source = pathlib.Path("studio/setup.ps1").read_text(encoding="utf-8")
+          install_stack_source = pathlib.Path("studio/install_python_stack.py").read_text(encoding="utf-8")
+          update_source = pathlib.Path("studio/src-tauri/src/update.rs").read_text(encoding="utf-8")
+          install_source = pathlib.Path("studio/src-tauri/src/install.rs").read_text(encoding="utf-8")
           if "reasoning_effort_levels: Optional[list[StrictStr]] = None" not in provider_schema:
               sys.exit("Feature wheel does not contain the custom reasoning effort-level schema.")
           if '@_account_settings_router.get("/history-archive/settings")' not in settings_routes:
@@ -231,6 +245,10 @@ jobs:
               sys.exit(f"Packaged Studio launcher has invalid Python syntax: {error}")
           if "executable=%s prefix=%s backend_entry=%s" not in pathlib.Path("studio/backend/run.py").read_text(encoding="utf-8"):
               sys.exit("Backend startup log does not identify the Python executable and backend entrypoint.")
+          if "install_manifest.sync_installed_package_version(" not in installer:
+              sys.exit("Feature wheel installer does not sync the existing completion manifest.")
+          if "install_manifest.verify_install(root=expected_venv)" not in installer:
+              sys.exit("Feature wheel installer does not verify the managed install after manifest sync.")
           if "$verify | & $Python -" not in installer:
               sys.exit("Windows installer must pass verification Python through stdin (PowerShell 5.1 safe).")
           if "& $Python -c $verify" in installer:
@@ -257,7 +275,17 @@ jobs:
           workflow = pathlib.Path(".github/workflows/build-local-memory-windows.yml").read_text(encoding="utf-8")
           if "UNSLOTH_DISABLE_RELEASE_AUTO_REPAIR: '1'" not in workflow:
               sys.exit("Custom Windows Desktop build must disable automatic launch-time backend repair.")
-          print(f"Validated feature backend schema, routes, launcher selection, repair policy and PowerShell installer: {wheels[0]}")
+          if 'option_env!("UNSLOTH_PRESERVE_BACKEND_PACKAGES") == Some("1")' not in update_source:
+              sys.exit("Tauri update does not preserve downstream core packages.")
+          if 'skip_studio_base: option_env!("UNSLOTH_PRESERVE_BACKEND_PACKAGES") == Some("1")' not in install_source:
+              sys.exit("Tauri repair installer does not preserve downstream core packages.")
+          if "UNSLOTH_PRESERVE_BACKEND_PACKAGES: '1'" not in workflow:
+              sys.exit("Custom Windows Desktop build must preserve its downstream Unsloth wheel.")
+          if 'if ($env:SKIP_STUDIO_BASE -ne "1"' not in setup_source:
+              sys.exit("Windows setup no longer skips the PyPI version reconciliation for a custom wheel.")
+          if 'skip_base = os.environ.get("SKIP_STUDIO_BASE", "0") == "1"' not in install_stack_source:
+              sys.exit("Python dependency pass no longer honours SKIP_STUDIO_BASE.")
+          print(f"Validated feature schema, routes, package-preservation policy, install manifest and PowerShell installer: {wheels[0]}")
           '@ | python -
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
@@ -315,8 +343,9 @@ jobs:
                .\apply-local-memory-wheel.ps1
              For a custom Studio home:
                .\apply-local-memory-wheel.ps1 -StudioHome 'C:\path\to\studio'
-             The script verifies that the installed backend includes both the History Archive
-             API route and the custom reasoning_effort_levels schema. Do not skip this step.
+             The script verifies History Archive + custom reasoning_effort_levels, then synchronizes
+             only package_version in the existing install manifest. This stops preflight from
+             treating the custom local wheel as a stale PyPI install. Do not skip this step.
           6. Start Unsloth again. The local-memory backend from this exact commit is now installed.
 
           KEEP YOUR DATA

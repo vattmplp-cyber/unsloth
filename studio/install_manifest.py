@@ -740,6 +740,37 @@ def write_manifest(
     return path
 
 
+def sync_installed_package_version(
+    root: Optional[Path] = None,
+    package_name: str = "unsloth",
+) -> Optional[str]:
+    """Synchronize only the installed core package version in an existing completion manifest.
+
+    Used after installing a downstream/local wheel outside the normal dependency pass. The
+    requirements, platform, Python, no-torch and all other completion evidence remain intact.
+    Never creates a missing manifest or accepts duplicate/unreadable package metadata.
+    """
+    path = manifest_path(root)
+    companions = () if _canonical(package_name) == "unsloth-zoo" else ("unsloth-zoo",)
+    try:
+        with _manifest_lock(root) as locked:
+            if not locked:
+                return None
+            data = read_manifest(root)
+            if data is None or _canonical(str(data.get("package") or "")) != _canonical(package_name):
+                return None
+            installed, conflict = installed_version_probe(package_name, companions)
+            if not installed or conflict:
+                return None
+            if data.get("package_version") != installed:
+                data["package_version"] = installed
+                if not _publish_json(path, data, only_if_present = True):
+                    return None
+            return installed
+    except (OSError, TypeError, ValueError):
+        return None
+
+
 def update_manifest(root: Optional[Path] = None, **extra: object) -> bool:
     """Merge additive keys into an existing manifest. Never raises.
 

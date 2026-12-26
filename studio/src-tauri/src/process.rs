@@ -5016,7 +5016,7 @@ mod managed_cli_working_dir_tests {
         let _env = crate::native_path_policy::PROCESS_ENV_LOCK
             .lock()
             .unwrap_or_else(|e| e.into_inner());
-        let work_dir = temp_studio_dir("managed-python-env-isolation");
+        let work_dir = scratch("managed-python-env-isolation");
         let mut cmd = Command::new("unsloth");
         cmd.env("PYTHONHOME", r"C:\\Users\\me\\AppData\\Roaming\\uv\\python");
         cmd.env("PYTHONPATH", r"C:\\Users\\me\\AppData\\Roaming\\Python\\site-packages");

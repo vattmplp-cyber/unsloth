@@ -11962,7 +11962,8 @@ def install_python_stack() -> int:
     # An aborted earlier run can leave it set, giving the first message a stray newline.
     _PROGRESS_LINE_ACTIVE = False
 
-    # install.sh sets SKIP_STUDIO_BASE=1; `studio update` does not, so core packages are reinstalled.
+    # Install shell handoffs and downstream Desktop update/repair set SKIP_STUDIO_BASE=1
+    # to retain a locally supplied core wheel instead of reconciling it against PyPI.
     skip_base = os.environ.get("SKIP_STUDIO_BASE", "0") == "1"
     # --package installs a different package name (for testing).
     package_name = os.environ.get("STUDIO_PACKAGE_NAME", "unsloth")

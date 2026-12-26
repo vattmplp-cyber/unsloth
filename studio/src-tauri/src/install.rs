@@ -893,6 +893,8 @@ pub fn run_install(
         upgrade_torch: false,
         skip_long_paths,
         no_torch,
+        // First install must always provision the core Unsloth package.
+        skip_studio_base: false,
     };
     run_install_with_event_mode(app, state, diagnostics, InstallEventMode::Full, None, env)
 }
@@ -919,6 +921,8 @@ pub(crate) fn run_install_for_repair(
             // user asking for PyTorch back (its dialog says so).
             no_torch: !upgrade_torch
                 && crate::studio_home::studio_root().is_some_and(|root| recorded_no_torch(&root)),
+            // Downstream repairs retain the locally installed custom unsloth wheel.
+            skip_studio_base: option_env!("UNSLOTH_PRESERVE_BACKEND_PACKAGES") == Some("1"),
         },
     )
 }
@@ -928,6 +932,7 @@ struct InstallerEnv {
     upgrade_torch: bool,
     skip_long_paths: bool,
     no_torch: bool,
+    skip_studio_base: bool,
 }
 
 /// Whether the managed venv under `root` was installed GGUF-only. Mirrors
@@ -953,6 +958,11 @@ fn installer_env(env: InstallerEnv) -> Vec<(&'static str, &'static str)> {
     if env.skip_long_paths {
         vars.push(("UNSLOTH_SKIP_LONG_PATHS", "1"));
     }
+    // Explicit polarity prevents an inherited environment from skipping a first install.
+    vars.push((
+        "SKIP_STUDIO_BASE",
+        if env.skip_studio_base { "1" } else { "0" },
+    ));
     // Always set, so an UNSLOTH_NO_TORCH inherited by the app cannot override the choice.
     vars.push(("UNSLOTH_NO_TORCH", if env.no_torch { "1" } else { "0" }));
     vars
@@ -1625,6 +1635,21 @@ mod tests {
     }
 
     #[test]
+    fn custom_repair_preserves_the_installed_backend_but_first_install_does_not() {
+        let first_install = installer_env(InstallerEnv::default());
+        assert!(first_install.contains(&("SKIP_STUDIO_BASE", "0")));
+
+        let custom_repair = InstallerEnv {
+            skip_studio_base: true,
+            ..Default::default()
+        };
+        assert_eq!(
+            installer_env(custom_repair),
+            vec![("SKIP_STUDIO_BASE", "1"), ("UNSLOTH_NO_TORCH", "0")]
+        );
+    }
+
+    #[test]
     fn only_a_manual_repair_asks_the_installer_for_a_newer_torch() {
         let upgrade = InstallerEnv {
             upgrade_torch: true,
@@ -1632,11 +1657,11 @@ mod tests {
         };
         assert_eq!(
             installer_env(upgrade),
-            vec![("UNSLOTH_TORCH_UPGRADE", "1"), ("UNSLOTH_NO_TORCH", "0")]
+            vec![("UNSLOTH_TORCH_UPGRADE", "1"), ("SKIP_STUDIO_BASE", "0"), ("UNSLOTH_NO_TORCH", "0")]
         );
         assert_eq!(
             installer_env(InstallerEnv::default()),
-            vec![("UNSLOTH_NO_TORCH", "0")]
+            vec![("SKIP_STUDIO_BASE", "0"), ("UNSLOTH_NO_TORCH", "0")]
         );
     }
 
@@ -1648,7 +1673,7 @@ mod tests {
         };
         assert_eq!(
             installer_env(skip),
-            vec![("UNSLOTH_SKIP_LONG_PATHS", "1"), ("UNSLOTH_NO_TORCH", "0")]
+            vec![("UNSLOTH_SKIP_LONG_PATHS", "1"), ("SKIP_STUDIO_BASE", "0"), ("UNSLOTH_NO_TORCH", "0")]
         );
         let both = InstallerEnv {
             upgrade_torch: true,
@@ -1660,6 +1685,7 @@ mod tests {
             vec![
                 ("UNSLOTH_TORCH_UPGRADE", "1"),
                 ("UNSLOTH_SKIP_LONG_PATHS", "1"),
+                ("SKIP_STUDIO_BASE", "0"),
                 ("UNSLOTH_NO_TORCH", "0")
             ]
         );
@@ -1671,7 +1697,10 @@ mod tests {
             no_torch: true,
             ..Default::default()
         };
-        assert_eq!(installer_env(chat_only), vec![("UNSLOTH_NO_TORCH", "1")]);
+        assert_eq!(
+            installer_env(chat_only),
+            vec![("SKIP_STUDIO_BASE", "0"), ("UNSLOTH_NO_TORCH", "1")]
+        );
     }
 
     #[test]

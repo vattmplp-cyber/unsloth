@@ -409,6 +409,36 @@ def test_schema_bump_invalidates_an_old_manifest(install_root, req_root):
     assert state["reason"] == "studio_install_manifest_schema"
 
 
+def test_sync_installed_package_version_updates_only_the_recorded_core_version(
+    install_root, req_root, monkeypatch
+):
+    versions = iter([("2026.12.16", False), ("2026.12.99", False)])
+    monkeypatch.setattr(im, "installed_version_probe", lambda *args: next(versions))
+    im.write_manifest(root = install_root, req_root = req_root, package_name = "demo")
+    path = im.manifest_path(install_root)
+    original = im.read_manifest(install_root)
+    original["no_torch"] = True
+    im._publish_json(path, original)
+
+    assert im.sync_installed_package_version(install_root, package_name = "demo") == "2026.12.99"
+    updated = im.read_manifest(install_root)
+    assert updated["package_version"] == "2026.12.99"
+    assert updated["no_torch"] is True
+    assert updated["requirement_files"] == original["requirement_files"]
+    assert updated["schema"] == original["schema"]
+
+
+def test_sync_installed_package_version_refuses_missing_or_foreign_manifests(
+    install_root, monkeypatch
+):
+    assert im.sync_installed_package_version(install_root, package_name = "demo") is None
+    path = im.manifest_path(install_root)
+    path.write_text(json.dumps({"schema": im.MANIFEST_SCHEMA, "package": "other"}), encoding = "utf-8")
+    monkeypatch.setattr(im, "installed_version_probe", lambda *args: ("2026.12.99", False))
+    assert im.sync_installed_package_version(install_root, package_name = "demo") is None
+    assert im.read_manifest(install_root)["package"] == "other"
+
+
 def test_package_upgrade_invalidates_the_manifest(install_root, req_root):
     im.write_manifest(root = install_root, req_root = req_root, package_name = "pytest")
     path = im.manifest_path(install_root)

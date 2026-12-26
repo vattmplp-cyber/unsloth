@@ -125,6 +125,7 @@ import os
 import pathlib
 import sys
 import studio
+from studio import install_manifest
 
 expected_venv = pathlib.Path(os.environ["UNSLOTH_EXPECTED_STUDIO_VENV"]).resolve()
 actual_prefix = pathlib.Path(sys.prefix).resolve()
@@ -201,6 +202,26 @@ main_source = (backend_root / "main.py").read_text(encoding="utf-8")
 if 'app.include_router(settings_router, prefix = "/api/settings"' not in main_source:
     raise SystemExit("The main FastAPI app does not mount settings.router at /api/settings.")
 
+# The feature wheel is installed outside the normal dependency pass. Update only the
+# package_version field, under the manifest lock, so preflight doesn't mistake this expected
+# downstream version change for an incomplete/stale install and trigger another PyPI repair.
+manifest_version = install_manifest.sync_installed_package_version(
+    expected_venv,
+    package_name="unsloth",
+)
+if not manifest_version:
+    raise SystemExit(
+        "Could not synchronize the existing install manifest to the locally installed "
+        "Unsloth package. Check duplicate package metadata and the install manifest."
+    )
+install_state = install_manifest.verify_install(root=expected_venv)
+if not install_state["ok"]:
+    raise SystemExit(
+        "The local feature wheel is installed, but the managed environment is not complete: "
+        f"{install_state.get('reason')}. The package version was synchronized; no PyPI update was run."
+    )
+
+print("Manifest package version:", manifest_version)
 print("Python executable:", sys.executable)
 print("Python prefix:", actual_prefix)
 print("Studio package:", studio_package)
@@ -228,5 +249,6 @@ if ($verifyExitCode -ne 0) {
 
 Write-Host ""
 Write-Host "Local Memory backend installed successfully." -ForegroundColor Green
+Write-Host "Install manifest package_version matches the local wheel; startup won't treat it as stale."
 Write-Host "Your existing Studio data directory and conversations were not deleted."
 Write-Host "You can now launch Unsloth Desktop."

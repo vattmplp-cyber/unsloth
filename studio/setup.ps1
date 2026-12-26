@@ -8017,6 +8017,8 @@ function Get-XpuTritonState {
 $_PkgName = if ($env:STUDIO_PACKAGE_NAME) { $env:STUDIO_PACKAGE_NAME } else { "unsloth" }
 $SkipPythonDeps = $false
 
+# Downstream Desktop update/repair sets SKIP_STUDIO_BASE=1 to preserve its custom wheel.
+# Without this guard, any difference from PyPI's version can replace a newer local wheel.
 if ($env:SKIP_STUDIO_BASE -ne "1" -and $env:STUDIO_LOCAL_INSTALL -ne "1") {
     $_InstalledVersionProbeExit = 1
     $InstalledVer = try {
