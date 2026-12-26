@@ -326,6 +326,24 @@ import {
   useSyncExternalStore,
 } from "react";
 
+type ChatMemoryMode = "off" | "this_chat" | "all_chats";
+type HistoryArchiveSettings = { defaultChatMemoryMode: ChatMemoryMode };
+type ChatMemoryModeResponse = {
+  chat_id: string;
+  mode: ChatMemoryMode;
+  explicit_override: boolean;
+  inherited: boolean;
+  source: "chat" | "default";
+};
+
+async function requestChatMemory<T>(url: string, init?: RequestInit): Promise<T> {
+  const response = await fetch(url, { credentials: "same-origin", ...init });
+  if (!response.ok) {
+    throw new Error((await response.text()) || response.statusText);
+  }
+  return response.json() as Promise<T>;
+}
+
 export type CompareMessagePart =
   | { type: "text"; text: string }
   | { type: "image"; image: string }
@@ -931,6 +949,7 @@ export function SharedComposer({
   );
   const ragEnabled = useChatRuntimeStore((s) => s.ragEnabled);
   const setRagEnabled = useChatRuntimeStore((s) => s.setRagEnabled);
+  const activeThreadId = useChatRuntimeStore((s) => s.activeThreadId);
   const exportThreadIds = [model1ThreadId, model2ThreadId].filter(
     (id): id is string => Boolean(id),
   );
@@ -958,7 +977,130 @@ export function SharedComposer({
     visionDisabledByUser: loadedVisionDisabledByUser,
     mmprojFallbackReason,
   });
-  const isCompareMode = Boolean(model1?.id || model2?.id);
+  const isCompareMode = Boolean(
+    model1?.id || model2?.id || model1ThreadId || model2ThreadId || comparing,
+  );
+  const [memoryMode, setMemoryMode] = useState<ChatMemoryMode>("all_chats");
+  const defaultMemoryModeRef = useRef<ChatMemoryMode>("all_chats");
+  const [memoryModeLoading, setMemoryModeLoading] = useState(true);
+  const memoryModeRequestRef = useRef(0);
+  const pendingDraftMemoryModeRef = useRef<{
+    draftId: string;
+    mode: ChatMemoryMode;
+    explicit: boolean;
+  } | null>(null);
+
+  useEffect(() => {
+    if (isCompareMode) {
+      setMemoryModeLoading(false);
+      return;
+    }
+    let cancelled = false;
+    const requestId = ++memoryModeRequestRef.current;
+    const threadId = activeThreadId;
+    const isCurrent = () =>
+      !cancelled &&
+      requestId === memoryModeRequestRef.current &&
+      useChatRuntimeStore.getState().activeThreadId === threadId;
+
+    setMemoryModeLoading(true);
+    // Clear the previous chat\u0027s visible value before any asynchronous read.
+    setMemoryMode(defaultMemoryModeRef.current);
+
+    void (async () => {
+      const archiveSettings = await requestChatMemory<HistoryArchiveSettings>(
+        "/api/settings/history-archive/settings",
+      );
+      if (!isCurrent()) return;
+      const inheritedMode = archiveSettings.defaultChatMemoryMode;
+      defaultMemoryModeRef.current = inheritedMode;
+
+      if (!threadId) {
+        setMemoryMode(inheritedMode);
+        const pending = pendingDraftMemoryModeRef.current;
+        if (pending && pending.draftId !== draftId) {
+          pendingDraftMemoryModeRef.current = null;
+        } else if (pending?.draftId === draftId) {
+          setMemoryMode(pending.mode);
+        }
+        setMemoryModeLoading(false);
+        return;
+      }
+
+      const pending = pendingDraftMemoryModeRef.current;
+      if (
+        pending?.draftId === draftId &&
+        pending.explicit &&
+        pending.mode !== inheritedMode
+      ) {
+        await requestChatMemory(
+          "/api/settings/history-archive/chat-mode",
+          {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ chat_id: threadId, mode: pending.mode }),
+          },
+        );
+        if (!isCurrent()) return;
+        setMemoryMode(pending.mode);
+        pendingDraftMemoryModeRef.current = null;
+      } else {
+        const params = new URLSearchParams({ chat_id: threadId });
+        const resolved = await requestChatMemory<ChatMemoryModeResponse>(
+          `/api/settings/history-archive/chat-mode?${params.toString()}`,
+        );
+        if (!isCurrent()) return;
+        setMemoryMode(resolved.mode);
+        pendingDraftMemoryModeRef.current = null;
+      }
+      setMemoryModeLoading(false);
+    })().catch(() => {
+      if (isCurrent()) setMemoryModeLoading(false);
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [activeThreadId, draftId, isCompareMode]);
+
+  const chooseMemoryMode = useCallback(
+    (mode: ChatMemoryMode) => {
+      setMemoryMode(mode);
+      if (!activeThreadId) {
+        pendingDraftMemoryModeRef.current = {
+          draftId,
+          mode,
+          explicit: true,
+        };
+        return;
+      }
+      void requestChatMemory(
+        "/api/settings/history-archive/chat-mode",
+        {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ chat_id: activeThreadId, mode }),
+        },
+      ).catch((error: unknown) => {
+        toast.error("Could not save chat memory mode", {
+          description: error instanceof Error ? error.message : String(error),
+        });
+      });
+    },
+    [activeThreadId, draftId],
+  );
+  const memoryModeLabel =
+    memoryMode === "off"
+      ? "Off"
+      : memoryMode === "this_chat"
+        ? "This chat"
+        : "All chats";
+  const memoryModeTooltip =
+    memoryMode === "off"
+      ? "Off: do not use or archive chat memory."
+      : memoryMode === "this_chat"
+        ? "This chat: use and recall memory only in this chat."
+        : "All chats: allow memory across chats.";
   // Compare defers the image check to send: the catalog can lag real capabilities.
   const attachUnavailableReason = isCompareMode ? null : imageUnavailableReason;
   const effectiveExternalModelId =
@@ -3195,6 +3337,63 @@ export function SharedComposer({
               </PillGlyph>
               <span>{t("settings.chat.menu.tools")}</span>
             </button>
+            {isCompareMode ? (
+              <button
+                type="button"
+                disabled
+                title="Memory mode is only available in single-chat mode"
+                aria-label="Memory mode is only available in single-chat mode"
+                className="composer-pill-btn"
+                data-pill-label="Memory"
+              >
+                <PillGlyph>
+                  <HugeiconsIcon icon={BookmarkIcon} className="size-3.5" />
+                </PillGlyph>
+                <span>Memory</span>
+              </button>
+            ) : (
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <button
+                    type="button"
+                    disabled={memoryModeLoading}
+                    title={memoryModeTooltip}
+                    aria-label={`Memory: ${memoryModeLabel}. ${memoryModeTooltip}`}
+                    className="composer-pill-btn"
+                    data-pill-label="Memory"
+                    data-active={memoryMode !== "off" ? "true" : "false"}
+                  >
+                    <PillGlyph>
+                      <HugeiconsIcon icon={BookmarkIcon} className="size-3.5" />
+                    </PillGlyph>
+                    <span>Memory: {memoryModeLabel}</span>
+                  </button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent side="top" align="start">
+                  <DropdownMenuItem
+                    className={memoryMode === "off" ? "text-primary font-medium" : undefined}
+                    title="Off: do not use or archive chat memory."
+                    onSelect={() => chooseMemoryMode("off")}
+                  >
+                    Off
+                  </DropdownMenuItem>
+                  <DropdownMenuItem
+                    className={memoryMode === "this_chat" ? "text-primary font-medium" : undefined}
+                    title="This chat: use and recall memory only in this chat."
+                    onSelect={() => chooseMemoryMode("this_chat")}
+                  >
+                    This chat
+                  </DropdownMenuItem>
+                  <DropdownMenuItem
+                    className={memoryMode === "all_chats" ? "text-primary font-medium" : undefined}
+                    title="All chats: allow memory across chats."
+                    onSelect={() => chooseMemoryMode("all_chats")}
+                  >
+                    All chats
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            )}
             <CreateImagePill />
             <BrowserAgentPill glyph={(icon) => <PillGlyph>{icon}</PillGlyph>} />
             <ComputerUsePill glyph={(icon) => <PillGlyph>{icon}</PillGlyph>} />
