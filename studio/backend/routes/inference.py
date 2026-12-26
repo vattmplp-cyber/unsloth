@@ -5236,7 +5236,7 @@ def _base_enable_tools(payload) -> Optional[bool]:
     return payload.enable_tools
 
 
-_MEMORY_LOOP_TOOL_NAMES = ("update_memory", "search_conversation", "recall_history")
+_MEMORY_LOOP_TOOL_NAMES = ("update_memory", "search_conversation")
 
 
 def _effective_enable_tools(payload) -> Optional[bool]:
@@ -7198,7 +7198,12 @@ async def _select_request_tools(
     from core.chat_memory import recall_offer
     recall_tools = (
         recall_offer(getattr(payload, "thread_id", None))
-        if tools_on and not recall_only and _history_recall_requested(payload)
+        if (
+            tools_on
+            and not recall_only
+            and _history_recall_requested(payload)
+            and _launcher_tool_catalog_applies(payload, ui_events)
+        )
         else []
     )
     if memory_tools and (

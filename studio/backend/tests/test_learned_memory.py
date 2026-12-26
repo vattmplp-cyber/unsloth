@@ -900,8 +900,9 @@ def test_memory_does_not_restore_unsafe_launcher_tools(db, monkeypatch, ui_event
         assert "recall_history" in names
         if ui_events and not replay:
             assert "terminal" in names
+            assert "recall_history" in names
         else:
-            assert names == ["update_memory", "recall_history"]
+            assert names == ["update_memory"]
         assert not inf._confirm_gate_has_no_channel(payload, ui_events, names)
         if not ui_events:
             assert inf._confirm_gate_has_no_channel(payload, False, ["terminal"])
