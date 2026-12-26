@@ -8072,6 +8072,7 @@ export const en = {
     stopReading: "Stop reading",
     forkFromHere: "Fork from here",
     exportMarkdown: "Export as markdown",
+    pinToMemory: "Pin to Memory",
     saveToProjectSources: "Save to project sources",
     send: "Send",
     retry: "Retry",
@@ -8105,6 +8106,9 @@ export const en = {
       markdownExportFailed: "Could not save Markdown export.",
       noContent: "No content to save.",
       notInProject: "This chat isn't in a project.",
+      pinSuccess: "Pinned to Memory",
+      pinFailed: "Could not pin this message.",
+      pinTruncated: "The message was shortened to fit the memory limit.",
     },
   },
   chatPage: {
