@@ -63,10 +63,16 @@ if ($LASTEXITCODE -ne 0) {
 }
 
 $verify = @'
-from studio.backend.core import memory_archive
-from studio.backend import __file__ as studio_backend_package
+import pathlib
+import sys
+import studio
+
+backend_root = pathlib.Path(studio.__file__).resolve().parent / "backend"
+sys.path.insert(0, str(backend_root))
+from core import memory_archive
+
 print("memory_archive:", memory_archive.__file__)
-print("studio backend package:", studio_backend_package)
+print("backend root:", backend_root)
 '@
 & $Python -c $verify
 if ($LASTEXITCODE -ne 0) {

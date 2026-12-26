@@ -112,7 +112,7 @@ jobs:
           cargo_lock = pathlib.Path("studio/src-tauri/Cargo.lock")
           lock_text = cargo_lock.read_text(encoding="utf-8")
           lock_text, count = re.subn(
-              r'(?m)(^\\[\\[package\\]\\]\\nname = "unsloth-studio"\\nversion = ")[^"]+(")',
+              r'(?m)(^\[\[package\]\]\nname = "unsloth-studio"\nversion = ")[^"]+(")',
               lambda match: f"{match.group(1)}{app_version}{match.group(2)}",
               lock_text,
           )
