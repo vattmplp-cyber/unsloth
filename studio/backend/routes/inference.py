@@ -1447,7 +1447,7 @@ async def _prepare_passthrough_cut(
     """(uncut messages, cut scope, messages a remembered cut dropped). Only truncate_oldest
     remembers cuts, so every other policy skips the copy, the scope and the thread hop."""
     if policy != "truncate_oldest":
-        return None, None, 0
+        return None, None, 0, 0
     uncut = list(body.get("messages") or [])
     scope = _passthrough_cut_scope(llama_backend, body)
     # Off the event loop: the history can hold megabytes of images.
