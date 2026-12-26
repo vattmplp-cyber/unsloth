@@ -34240,8 +34240,8 @@ def _fit_external_context(
         from core import memory_archive
         from core.inference.context_window import evicted_messages as _evicted_messages
         evicted_batch = _evicted_messages(unsummarised or messages, fitted)
-        archived_count = await asyncio.to_thread(
-            memory_archive.archive_messages, str(thread_id), evicted_batch
+        archived_count = memory_archive.archive_messages(
+            str(thread_id), evicted_batch
         )
         truncation = {**truncation, "archivedCount": archived_count}
     return fitted, truncation, max_tokens
