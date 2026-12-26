@@ -1852,6 +1852,7 @@ export const en = {
       resources: "System",
       chat: "Chat",
       personalization: "Personalization",
+      memory: "Memory",
       characters: "Characters",
       assistants: "Your assistants",
       voice: "Voice",
