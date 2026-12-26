@@ -1444,8 +1444,10 @@ async def _prepare_passthrough_cut(
     request = None,
     cancel_event = None,
 ):
-    """(uncut messages, cut scope, messages a remembered cut dropped). Only truncate_oldest
-    remembers cuts, so every other policy skips the copy, the scope and the thread hop."""
+    """Return (uncut messages, cut scope, dropped count, newly archived count).
+
+    Only truncate_oldest remembers cuts, so every other policy skips the copy, scope and thread hop.
+    """
     if policy != "truncate_oldest":
         return None, None, 0, 0
     uncut = list(body.get("messages") or [])
