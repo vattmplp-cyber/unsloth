@@ -16,7 +16,18 @@ if ([string]::IsNullOrWhiteSpace($StudioHome)) {
     } elseif (-not [string]::IsNullOrWhiteSpace($env:UNSLOTH_HOME)) {
         $StudioHome = Join-Path $env:UNSLOTH_HOME.Trim() "studio"
     } else {
-        $StudioHome = Join-Path $env:USERPROFILE ".unsloth\studio"
+        # Tauri persists a user-selected root here. Match studio_home.rs instead of silently
+        # installing the wheel into the default root while Desktop launches a custom root.
+        $desktopHomePointer = Join-Path $env:USERPROFILE ".unsloth\desktop_studio_home"
+        $selectedHome = $null
+        if (Test-Path -LiteralPath $desktopHomePointer -PathType Leaf) {
+            $selectedHome = (Get-Content -LiteralPath $desktopHomePointer -Raw -ErrorAction Stop).Trim()
+        }
+        if (-not [string]::IsNullOrWhiteSpace($selectedHome) -and [System.IO.Path]::IsPathRooted($selectedHome)) {
+            $StudioHome = $selectedHome
+        } else {
+            $StudioHome = Join-Path $env:USERPROFILE ".unsloth\studio"
+        }
     }
 }
 
@@ -27,6 +38,7 @@ if (-not (Test-Path -LiteralPath $Python -PathType Leaf)) {
     $legacyPython = Join-Path $StudioHome ".venv\Scripts\python.exe"
     if (Test-Path -LiteralPath $legacyPython -PathType Leaf) {
         $Python = $legacyPython
+        $VenvDir = Split-Path -Parent (Split-Path -Parent $legacyPython)
     }
 }
 
@@ -64,11 +76,30 @@ if ($LASTEXITCODE -ne 0) {
 
 $verify = @'
 import inspect
+import os
 import pathlib
 import sys
 import studio
 
-backend_root = pathlib.Path(studio.__file__).resolve().parent / "backend"
+expected_venv = pathlib.Path(os.environ["UNSLOTH_EXPECTED_STUDIO_VENV"]).resolve()
+actual_prefix = pathlib.Path(sys.prefix).resolve()
+if os.path.normcase(str(actual_prefix)) != os.path.normcase(str(expected_venv)):
+    raise SystemExit(
+        f"Wrong Python environment: expected venv {expected_venv}, "
+        f"but this interpreter uses sys.prefix={actual_prefix} and sys.executable={sys.executable}"
+    )
+
+studio_package = pathlib.Path(studio.__file__).resolve().parent
+expected_site_packages = expected_venv / "Lib" / "site-packages"
+try:
+    studio_package.relative_to(expected_site_packages)
+except ValueError:
+    raise SystemExit(
+        f"Wrong Studio package imported: expected it under {expected_site_packages}, "
+        f"got {studio_package}"
+    )
+
+backend_root = studio_package / "backend"
 sys.path.insert(0, str(backend_root))
 from core import memory_archive
 from models.providers import ProviderReasoningConfig
@@ -100,24 +131,62 @@ probe = ProviderReasoningConfig.model_validate({
 if probe.reasoning_effort_levels != ["none", "minimal", "medium", "high"]:
     raise SystemExit("The installed backend did not preserve custom reasoning effort levels.")
 
-archive_routes = {
+account_route_paths = {
+    getattr(route, "path", "")
+    for route in settings_routes._account_settings_router.routes
+}
+if "/history-archive/settings" not in account_route_paths:
+    raise SystemExit(
+        "The installed backend is missing the History Archive route on _account_settings_router."
+    )
+
+settings_route_paths = {
     getattr(route, "path", "")
     for route in settings_routes.router.routes
 }
-if "/history-archive/settings" not in archive_routes:
+if "/history-archive/settings" not in settings_route_paths:
     raise SystemExit(
-        "The installed backend is missing /api/settings/history-archive/settings."
+        "The installed backend did not mount _account_settings_router on settings.router."
     )
 
+# Verify the same prefix composition used by main.py without importing the heavy ML app.
+from fastapi import FastAPI
+route_probe = FastAPI()
+route_probe.include_router(settings_routes.router, prefix="/api/settings")
+app_route_paths = {getattr(route, "path", "") for route in route_probe.routes}
+expected_api_route = "/api/settings/history-archive/settings"
+if expected_api_route not in app_route_paths:
+    raise SystemExit(
+        f"The mounted FastAPI app is missing {expected_api_route}."
+    )
+
+main_source = (backend_root / "main.py").read_text(encoding="utf-8")
+if 'app.include_router(settings_router, prefix = "/api/settings"' not in main_source:
+    raise SystemExit("The main FastAPI app does not mount settings.router at /api/settings.")
+
+print("Python executable:", sys.executable)
+print("Python prefix:", actual_prefix)
+print("Studio package:", studio_package)
 print("memory_archive:", actual_archive)
 print("provider schema:", actual_provider_models)
-print("History Archive route: /api/settings/history-archive/settings")
+print("History Archive route:", expected_api_route)
 print("Custom reasoning effort levels: supported")
 print("backend root:", backend_root)
 '@
-& $Python -c $verify
-if ($LASTEXITCODE -ne 0) {
-    throw "The installed backend failed History Archive/custom reasoning feature verification (exit $LASTEXITCODE)."
+$previousExpectedVenv = $env:UNSLOTH_EXPECTED_STUDIO_VENV
+try {
+    $env:UNSLOTH_EXPECTED_STUDIO_VENV = (Resolve-Path -LiteralPath $VenvDir).Path
+    $verify | & $Python -
+    $verifyExitCode = $LASTEXITCODE
+} finally {
+    if ($null -eq $previousExpectedVenv) {
+        Remove-Item Env:UNSLOTH_EXPECTED_STUDIO_VENV -ErrorAction SilentlyContinue
+    } else {
+        $env:UNSLOTH_EXPECTED_STUDIO_VENV = $previousExpectedVenv
+    }
+}
+if ($verifyExitCode -ne 0) {
+    throw "The installed backend failed History Archive/custom reasoning feature verification (exit $verifyExitCode)."
 }
 
 Write-Host ""

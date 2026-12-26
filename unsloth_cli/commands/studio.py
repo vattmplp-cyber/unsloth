@@ -674,15 +674,40 @@ def _clear_hsa_override_before_launch(silent: bool = False) -> Optional[str]:
 
 
 def _find_run_py() -> Optional[Path]:
-    run_py = _PACKAGE_ROOT / "studio" / "backend" / "run.py"
-    if run_py.is_file():
-        return run_py
+    venv_dir = STUDIO_HOME / "unsloth_studio"
+    managed_candidates = []
     for pattern in (
         "lib/python*/site-packages/studio/backend/run.py",
         "Lib/site-packages/studio/backend/run.py",
     ):
-        for match in (STUDIO_HOME / "unsloth_studio").glob(pattern):
-            return match
+        managed_candidates.extend(sorted(venv_dir.glob(pattern)))
+
+    # Desktop launches the interpreter beside unsloth.exe in this managed venv. When the
+    # launcher CLI was imported from another Python (commonly uv's global Python), never hand
+    # that interpreter's run.py to the managed venv: run.py's directory becomes sys.path[0] and
+    # would make the old backend modules shadow the freshly installed wheel.
+    in_managed_venv = _running_in_studio_venv(venv_dir)
+    if not in_managed_venv:
+        for candidate in managed_candidates:
+            if candidate.is_file():
+                return candidate
+        # Editable installs keep backend sources in the checkout recorded by the managed venv.
+        for repo_root in _iter_editable_studio_source_roots(venv_dir):
+            candidate = repo_root / "studio" / "backend" / "run.py"
+            if candidate.is_file():
+                return candidate
+
+    package_run = _PACKAGE_ROOT / "studio" / "backend" / "run.py"
+    if package_run.is_file():
+        return package_run
+    for candidate in managed_candidates:
+        if candidate.is_file():
+            return candidate
+    # Last chance for an editable managed install when the caller already runs in its venv.
+    for repo_root in _iter_editable_studio_source_roots(venv_dir):
+        candidate = repo_root / "studio" / "backend" / "run.py"
+        if candidate.is_file():
+            return candidate
     return None
 
 
@@ -804,17 +829,23 @@ def _iter_editable_studio_source_roots(venv_dir: Path):
 
 
 def _find_frontend_dist() -> Optional[Path]:
-    """Locate a built `studio/frontend/dist`, or None so callers can fall back to --api-only.
-    Editable source roots are probed too, so a shadowing `unsloth` on PATH cannot win."""
-    candidates: List[Path] = [_PACKAGE_ROOT / "studio" / "frontend" / "dist"]
+    """Locate a built frontend from the same managed install as the backend.
+    An external launcher Python must not shadow the target venv's frontend either."""
     venv_dir = STUDIO_HOME / "unsloth_studio"
+    managed_candidates: List[Path] = []
     for pattern in (
         "lib/python*/site-packages/studio/frontend/dist",
         "Lib/site-packages/studio/frontend/dist",
     ):
-        candidates.extend(venv_dir.glob(pattern))
+        managed_candidates.extend(venv_dir.glob(pattern))
     for repo_root in _iter_editable_studio_source_roots(venv_dir):
-        candidates.append(repo_root / "studio" / "frontend" / "dist")
+        managed_candidates.append(repo_root / "studio" / "frontend" / "dist")
+
+    package_candidate = _PACKAGE_ROOT / "studio" / "frontend" / "dist"
+    if _running_in_studio_venv(venv_dir):
+        candidates = [package_candidate, *managed_candidates]
+    else:
+        candidates = [*managed_candidates, package_candidate]
     seen: set[Path] = set()
     for c in candidates:
         try:

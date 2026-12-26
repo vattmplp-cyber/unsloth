@@ -2690,13 +2690,16 @@ def run_server(
 
     logger.info(
         "run_server startup begin api_only=%s host=%s port=%s log_level=%s studio_home=%s "
-        "python=%s pid=%s",
+        "python=%s executable=%s prefix=%s backend_entry=%s pid=%s",
         api_only,
         host,
         port,
         os.getenv("LOG_LEVEL", "INFO"),
         _studio_root(),
         sys.version.split()[0],
+        sys.executable,
+        sys.prefix,
+        Path(__file__).resolve(),
         os.getpid(),
     )
     cloudflare_intent = _consume_cloudflare_intent(cloudflare, secure)

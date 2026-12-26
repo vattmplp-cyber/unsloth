@@ -182,3 +182,57 @@ def test_symlinked_venv_execs_through_the_linked_interpreter(tmp_path, monkeypat
     argv = execs[0][0]
     assert argv[:3] == [str(link / "bin" / "python"), "-c", studio_mod._WINDOWS_CLI_ENTRYPOINT]
     assert argv[3:5] == ["studio", "run"]
+
+def test_find_run_py_prefers_managed_venv_when_launcher_is_outside_it(tmp_path, monkeypatch):
+    studio_mod = _studio()
+    studio_home = tmp_path / "studio-home"
+    managed_site = studio_home / "unsloth_studio" / "Lib" / "site-packages"
+    managed_run = managed_site / "studio" / "backend" / "run.py"
+    managed_run.parent.mkdir(parents = True)
+    managed_run.write_text("# managed backend\\n", encoding = "utf-8")
+
+    uv_site = tmp_path / "uv" / "python" / "Lib" / "site-packages"
+    global_run = uv_site / "studio" / "backend" / "run.py"
+    global_run.parent.mkdir(parents = True)
+    global_run.write_text("# unrelated launcher backend\\n", encoding = "utf-8")
+
+    monkeypatch.setattr(studio_mod, "STUDIO_HOME", studio_home)
+    monkeypatch.setattr(studio_mod, "_PACKAGE_ROOT", uv_site)
+    monkeypatch.setattr(sys, "prefix", str(tmp_path / "uv" / "python"))
+
+    assert studio_mod._find_run_py() == managed_run
+
+
+def test_find_frontend_dist_prefers_managed_venv_when_launcher_is_outside_it(tmp_path, monkeypatch):
+    studio_mod = _studio()
+    studio_home = tmp_path / "studio-home"
+    managed_dist = (
+        studio_home / "unsloth_studio" / "Lib" / "site-packages"
+        / "studio" / "frontend" / "dist"
+    )
+    global_dist = tmp_path / "uv" / "python" / "Lib" / "site-packages" / "studio" / "frontend" / "dist"
+    for dist in (managed_dist, global_dist):
+        dist.mkdir(parents = True)
+        (dist / "index.html").write_text("<!doctype html>", encoding = "utf-8")
+
+    monkeypatch.setattr(studio_mod, "STUDIO_HOME", studio_home)
+    monkeypatch.setattr(studio_mod, "_PACKAGE_ROOT", global_dist.parents[3])
+    monkeypatch.setattr(sys, "prefix", str(tmp_path / "uv" / "python"))
+
+    assert studio_mod._find_frontend_dist() == managed_dist
+
+
+def test_find_run_py_keeps_current_package_when_already_in_managed_venv(tmp_path, monkeypatch):
+    studio_mod = _studio()
+    studio_home = tmp_path / "studio-home"
+    venv = studio_home / "unsloth_studio"
+    managed_site = venv / "Lib" / "site-packages"
+    package_run = managed_site / "studio" / "backend" / "run.py"
+    package_run.parent.mkdir(parents = True)
+    package_run.write_text("# active venv backend\\n", encoding = "utf-8")
+
+    monkeypatch.setattr(studio_mod, "STUDIO_HOME", studio_home)
+    monkeypatch.setattr(studio_mod, "_PACKAGE_ROOT", managed_site)
+    monkeypatch.setattr(sys, "prefix", str(venv))
+
+    assert studio_mod._find_run_py() == package_run

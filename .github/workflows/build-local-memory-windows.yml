@@ -15,6 +15,7 @@ on:
       - 'install.ps1'
       - 'pyproject.toml'
       - 'unsloth/**'
+      - 'unsloth_cli/**'
       - 'scripts/**'
       - 'Cargo.toml'
       - 'Cargo.lock'
@@ -185,6 +186,8 @@ jobs:
               "studio/backend/core/chat_memory.py",
               "studio/backend/models/providers.py",
               "studio/backend/routes/settings.py",
+              "studio/backend/run.py",
+              "unsloth_cli/commands/studio.py",
               "studio/frontend/dist/index.html",
           }
           with zipfile.ZipFile(wheels[0]) as archive:
@@ -195,11 +198,21 @@ jobs:
           with zipfile.ZipFile(wheels[0]) as archive:
               provider_schema = archive.read("studio/backend/models/providers.py").decode("utf-8")
               settings_routes = archive.read("studio/backend/routes/settings.py").decode("utf-8")
+              studio_cli = archive.read("unsloth_cli/commands/studio.py").decode("utf-8")
           if "reasoning_effort_levels: Optional[list[StrictStr]] = None" not in provider_schema:
               sys.exit("Feature wheel does not contain the custom reasoning effort-level schema.")
           if '@_account_settings_router.get("/history-archive/settings")' not in settings_routes:
               sys.exit("Feature wheel does not contain the History Archive settings route.")
-          print(f"Validated History Archive routes and custom reasoning schema in: {wheels[0]}")
+          if "in_managed_venv = _running_in_studio_venv(venv_dir)" not in studio_cli:
+              sys.exit("Feature wheel does not prefer the managed backend for an external launcher.")
+          installer = pathlib.Path("scripts/apply-local-memory-wheel.ps1").read_text(encoding="utf-8-sig")
+          if "$verify | & $Python -" not in installer:
+              sys.exit("Windows installer must pass verification Python through stdin (PowerShell 5.1 safe).")
+          if "& $Python -c $verify" in installer:
+              sys.exit("Windows installer still uses PowerShell-unsafe multiline -c argument passing.")
+          if "settings_routes._account_settings_router.routes" not in installer:
+              sys.exit("Windows installer does not verify the account settings router.")
+          print(f"Validated feature backend schema, routes, launcher selection and PowerShell installer: {wheels[0]}")
           '@ | python -
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
