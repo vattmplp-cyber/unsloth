@@ -6843,8 +6843,10 @@ export function createOpenAIStreamAdapter(
             completionTokens: lastPersistedTurnContextUsage.completionTokens,
             totalTokens: lastPersistedTurnContextUsage.used,
             contextTokens: lastPersistedTurnContextUsage.used,
-            cachedTokens,
-            cacheWriteTokens,
+            // Cache breakdown is resolved from the terminal provider usage envelope. The
+            // per-turn snapshot persists context occupancy independently of that optional detail.
+            cachedTokens: 0,
+            cacheWriteTokens: 0,
             modelId: params.checkpoint,
             exact: lastPersistedTurnContextUsage.exact,
             estimated: !lastPersistedTurnContextUsage.exact,
