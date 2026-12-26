@@ -197,7 +197,8 @@ def test_this_chat_clamps_scope_and_all_chats_can_search_cross_chat(archive_db):
     settings["memory_mode:chat-a"] = "this_chat"
     current = memory_archive.search("shared phrase", chat_id="chat-a", scope="all")
     assert [row["chat_id"] for row in current] == ["chat-a"]
-    assert "scope" not in chat_memory.recall_offer("chat-a")[0]["function"]["parameters"]["properties"]
+    properties = chat_memory.recall_offer("chat-a")[0]["function"]["parameters"]["properties"]
+    assert "scope" not in properties
 
     settings["memory_mode:chat-a"] = "all_chats"
     assert {row["chat_id"] for row in memory_archive.search(
