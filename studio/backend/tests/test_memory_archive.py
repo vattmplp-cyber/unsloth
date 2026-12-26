@@ -182,6 +182,11 @@ def test_off_blocks_recall_learned_memory_and_compaction_archive(archive_db):
     assert "disabled" in chat_memory.recall_execute({"query": "private"}, "chat-a")
     status, context = chat_memory._memory_status("chat-a")
     assert status == "thread_disabled" and context is None
+    injected = chat_memory.context(
+        "chat-a", thread={"id": "chat-a", "projectId": None}
+    )
+    assert injected["status"] == "thread_disabled"
+    assert injected["text"] == ""
 
 
 def test_this_chat_clamps_scope_and_all_chats_can_search_cross_chat(archive_db):
