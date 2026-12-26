@@ -2,7 +2,6 @@
 // Copyright 2026-present the Unsloth AI Inc. team. All rights reserved. See /studio/LICENSE.AGPL-3.0
 
 import { useT } from "@/i18n";
-import { ChatMemorySection } from "../components/chat-memory-section";
 import { GlobalSystemPromptSection } from "../components/global-system-prompt-section";
 
 export function PersonalizationTab() {
@@ -14,7 +13,6 @@ export function PersonalizationTab() {
           {t("settings.tabs.personalization")}
         </h1>
       </header>
-      <ChatMemorySection />
       <GlobalSystemPromptSection />
     </div>
   );
