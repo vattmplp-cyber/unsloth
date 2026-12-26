@@ -55391,9 +55391,10 @@ async def _anthropic_passthrough_stream(
         disconnect_watcher = None
         # Resolved by the route from the request field or UNSLOTH_CONTEXT_OVERFLOW; None keeps the 400.
         _truncate_budget = _OVERFLOW_TRUNCATE_MAX_RETRIES if context_overflow else 0
+        _archived_messages = 0
 
         def _apply_passthrough_truncation(err_text: str) -> bool:
-            nonlocal _truncated_messages
+            nonlocal _truncated_messages, _archived_messages
             result = _apply_measured_overflow_truncation(
                 body, err_text, context_overflow, getattr(payload, "thread_id", None)
             )
@@ -56804,7 +56805,7 @@ async def _openai_passthrough_stream_admitted(
             )
 
         def _apply_passthrough_truncation(err_text: str) -> bool:
-            nonlocal _context_was_truncated, _truncated_messages
+            nonlocal _context_was_truncated, _truncated_messages, _archived_messages
             result = _apply_measured_overflow_truncation(
                 body, err_text, _truncate_policy, getattr(payload, "thread_id", None)
             )
@@ -57057,6 +57058,7 @@ async def _openai_passthrough_stream_admitted(
                         model_name,
                         {
                             "dropped_messages": _truncated_messages,
+                            "archived_messages": _archived_messages,
                             "fits": True,
                         },
                     )
@@ -57514,7 +57516,7 @@ async def _openai_passthrough_non_streaming_upstream(
     _context_was_truncated = _truncated_messages > 0
 
     def _apply_nonstream_truncation(err_text: str) -> bool:
-        nonlocal _context_was_truncated, _truncated_messages
+        nonlocal _context_was_truncated, _truncated_messages, _archived_messages
         result = _apply_measured_overflow_truncation(
             body, err_text, _truncate_policy, getattr(payload, "thread_id", None)
         )
@@ -57628,6 +57630,7 @@ async def _openai_passthrough_non_streaming_upstream(
     if _context_was_truncated and isinstance(data, dict):
         data["context_truncated"] = {
             "dropped_messages": _truncated_messages,
+            "archived_messages": _archived_messages,
             "fits": True,
         }
         changed = True
