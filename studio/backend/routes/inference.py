@@ -5191,7 +5191,7 @@ def _base_enable_tools(payload) -> Optional[bool]:
     return payload.enable_tools
 
 
-_MEMORY_LOOP_TOOL_NAMES = ("update_memory", "search_conversation")
+_MEMORY_LOOP_TOOL_NAMES = ("update_memory", "search_conversation", "recall_history")
 
 
 def _effective_enable_tools(payload) -> Optional[bool]:
@@ -7149,11 +7149,14 @@ async def _select_request_tools(
         if tools_on and _memory_tool_requested(payload)
         else []
     )
+    # History recall is a local memory capability, not the code Tools or MCP switch.
+    from core.chat_memory import recall_offer
+    recall_tools = recall_offer(getattr(payload, "thread_id", None))
     if memory_tools and (
         not _base_enable_tools(payload) or not _launcher_tool_catalog_applies(payload, ui_events)
     ):
         tools = [t for t in tools if t["function"]["name"] in _MEMORY_LOOP_TOOL_NAMES]
-    tools += memory_tools
+    tools += memory_tools + recall_tools
     tools = _tools_for_search_images(tools)
     # Before the MCP append: Full access says nothing about how an MCP server runs.
     if payload.bypass_permissions:
