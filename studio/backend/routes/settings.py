@@ -7059,6 +7059,32 @@ def put_history_archive_settings(
 
 
 
+@_account_settings_router.get("/history-archive/chat-mode")
+def get_history_archive_chat_mode(
+    chat_id: str,
+    current_subject: str = Depends(get_current_subject),
+):
+    from core import memory_archive
+    from storage import studio_db
+
+    if not chat_id.strip():
+        raise HTTPException(status_code = 422, detail = "chat_id must not be empty.")
+    if not studio_db.get_chat_thread(chat_id):
+        raise HTTPException(status_code = 404, detail = "Chat not found.")
+
+    stored_mode = studio_db.get_app_setting("memory_mode:" + chat_id, None)
+    legacy_disabled = studio_db.get_app_setting("memory_disabled:" + chat_id, False)
+    explicit = legacy_disabled is True or stored_mode in {"off", "this_chat", "all_chats"}
+    mode = memory_archive.chat_mode(chat_id)
+    return {
+        "chat_id": chat_id,
+        "mode": mode,
+        "explicit_override": explicit,
+        "inherited": not explicit,
+        "source": "chat" if explicit else "default",
+    }
+
+
 class ChatMemoryModePayload(BaseModel):
     model_config = ConfigDict(extra = "forbid")
     chat_id: StrictStr = Field(min_length = 1)
