@@ -1839,7 +1839,8 @@ pub(crate) fn build_managed_cli_command_with(
     isolation: Isolation,
 ) -> Result<Command, String> {
     let cmd = resolve_managed_cli_invocation_with(bin, args, isolation)?.to_command();
-    // PYTHONHOME/PYTHONPATH deliberately kept: the console script honours both.
+    // The builder does not mutate Python env vars; apply_managed_cli_context removes unsafe
+    // PYTHONHOME/PYTHONPATH overrides for Windows managed children before they are spawned.
     Ok(cmd)
 }
 
@@ -1852,7 +1853,8 @@ pub(crate) fn build_managed_cli_command_tokio(
     let invocation = resolve_managed_cli_invocation(bin, args)?;
     let mut cmd = tokio::process::Command::new(&invocation.program);
     cmd.args(&invocation.args);
-    // PYTHONHOME / PYTHONPATH left alone, for the reason in the blocking flavour.
+    // The managed context applied by the caller removes unsafe Python bootstrap overrides
+    // from Windows children after this command is built.
     Ok(cmd)
 }
 
@@ -2655,11 +2657,18 @@ const BEST_EFFORT_ENV: &[&str] = &["STUDIO_LOCAL_REPO"];
 
 /// What an ordinary managed child neither receives nor needs.
 fn child_skipped_env() -> Vec<&'static str> {
-    MANAGED_CHILD_SCRUBBED_ENV
+    let mut skipped: Vec<&'static str> = MANAGED_CHILD_SCRUBBED_ENV
         .iter()
         .chain(UPDATE_ONLY_ENV)
         .copied()
-        .collect()
+        .collect();
+    if cfg!(windows) {
+        // Desktop must use the selected managed venv, not an interpreter or modules injected
+        // by the user's global uv/Python environment. PYTHONHOME can override venv prefixes;
+        // PYTHONPATH can import an older global unsloth_cli/backend before the managed wheel.
+        skipped.extend(["PYTHONHOME", "PYTHONPATH"]);
+    }
+    skipped
 }
 
 /// Preflight asks first: an unbuildable context is not a broken CLI and must not trigger repair.
@@ -4993,7 +5002,35 @@ mod managed_cli_working_dir_tests {
             "PYTHONPATH is skipped exactly where the update drops it"
         );
         assert!(!skipped.contains(&"STUDIO_LOCAL_REPO"));
-        assert!(child_skipped_env().contains(&"STUDIO_LOCAL_REPO"));
+        let child_skipped = child_skipped_env();
+        assert!(child_skipped.contains(&"STUDIO_LOCAL_REPO"));
+        assert_eq!(child_skipped.contains(&"PYTHONHOME"), cfg!(windows));
+        assert_eq!(child_skipped.contains(&"PYTHONPATH"), cfg!(windows));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn managed_children_do_not_inherit_global_python_bootstrap_overrides() {
+        use std::ffi::OsStr;
+
+        let _env = crate::native_path_policy::PROCESS_ENV_LOCK
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        let work_dir = temp_studio_dir("managed-python-env-isolation");
+        let mut cmd = Command::new("unsloth");
+        cmd.env("PYTHONHOME", r"C:\\Users\\me\\AppData\\Roaming\\uv\\python");
+        cmd.env("PYTHONPATH", r"C:\\Users\\me\\AppData\\Roaming\\Python\\site-packages");
+
+        apply_managed_cli_context_at(&mut cmd, &work_dir).unwrap();
+
+        for name in ["PYTHONHOME", "PYTHONPATH"] {
+            assert!(
+                cmd.get_envs()
+                    .any(|(key, value)| key == OsStr::new(name) && value.is_none()),
+                "{name} must be removed from the managed Desktop child"
+            );
+        }
+        fs::remove_dir_all(&work_dir).ok();
     }
 
     #[cfg(unix)]

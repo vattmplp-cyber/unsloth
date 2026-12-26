@@ -77,6 +77,10 @@ jobs:
       - name: Install Rust stable (MSVC x64 default target)
         uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8 # stable @ 2026-03-27
 
+      - name: Test managed Desktop Python environment isolation
+        working-directory: studio/src-tauri
+        run: cargo test --locked --bin unsloth-studio process::tests::managed_children_do_not_inherit_global_python_bootstrap_overrides
+
       - name: Set unique unsigned Desktop version
         shell: pwsh
         env:
