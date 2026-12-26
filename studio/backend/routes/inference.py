@@ -55394,10 +55394,14 @@ async def _anthropic_passthrough_stream(
 
         def _apply_passthrough_truncation(err_text: str) -> bool:
             nonlocal _truncated_messages
-            dropped = _apply_measured_overflow_truncation(body, err_text, context_overflow)
-            if dropped is None:
+            result = _apply_measured_overflow_truncation(
+                body, err_text, context_overflow, getattr(payload, "thread_id", None)
+            )
+            if result is None:
                 return False
+            dropped, archived = result
             _truncated_messages += dropped
+            _archived_messages += archived
             _remember_passthrough_cut(
                 _uncut_messages, body, context_overflow, _truncated_messages, _cut_scope
             )
@@ -55405,7 +55409,7 @@ async def _anthropic_passthrough_stream(
 
         try:
             # Inside the try so a disconnect during the replay still releases the tracker.
-            _uncut_messages, _cut_scope, _truncated_messages = await _prepare_passthrough_cut(
+            _uncut_messages, _cut_scope, _truncated_messages, _archived_messages = await _prepare_passthrough_cut(
                 llama_backend,
                 body,
                 context_overflow,
@@ -55764,7 +55768,7 @@ async def _anthropic_passthrough_non_streaming(
         llama_backend, "/v1/chat/completions", cancel_event = cancel_event, request = request
     ) as upstream:
         _truncate_budget = _OVERFLOW_TRUNCATE_MAX_RETRIES if context_overflow else 0
-        _uncut_messages, _cut_scope, _truncated_messages = await _prepare_passthrough_cut(
+        _uncut_messages, _cut_scope, _truncated_messages, _archived_messages = await _prepare_passthrough_cut(
             llama_backend, body, context_overflow, payload, thinking_budget_tokens
         )
         resp = await upstream.post(body, timeout = _timeout)
@@ -55774,11 +55778,15 @@ async def _anthropic_passthrough_non_streaming(
             and _truncate_budget > 0
             and _classify_llama_generation_error(Exception(resp.text))
         ):
-            dropped = _apply_measured_overflow_truncation(body, resp.text, context_overflow)
-            if dropped is None:
+            result = _apply_measured_overflow_truncation(
+                body, resp.text, context_overflow, getattr(payload, "thread_id", None)
+            )
+            if result is None:
                 break
+            dropped, archived = result
             _truncate_budget -= 1
             _truncated_messages += dropped
+            _archived_messages += archived
             _remember_passthrough_cut(
                 _uncut_messages, body, context_overflow, _truncated_messages, _cut_scope
             )
@@ -56797,11 +56805,15 @@ async def _openai_passthrough_stream_admitted(
 
         def _apply_passthrough_truncation(err_text: str) -> bool:
             nonlocal _context_was_truncated, _truncated_messages
-            dropped = _apply_measured_overflow_truncation(body, err_text, _truncate_policy)
-            if dropped is None:
+            result = _apply_measured_overflow_truncation(
+                body, err_text, _truncate_policy, getattr(payload, "thread_id", None)
+            )
+            if result is None:
                 return False
+            dropped, archived = result
             _context_was_truncated = True
             _truncated_messages += dropped
+            _archived_messages += archived
             _remember_passthrough_cut(
                 _uncut_messages, body, _truncate_policy, _truncated_messages, _cut_scope
             )
@@ -57496,18 +57508,22 @@ async def _openai_passthrough_non_streaming_upstream(
 
     _truncate_policy = _overflow_truncation_policy(payload)
     _truncate_budget = _OVERFLOW_TRUNCATE_MAX_RETRIES if _truncate_policy else 0
-    _uncut_messages, _cut_scope, _truncated_messages = await _prepare_passthrough_cut(
+    _uncut_messages, _cut_scope, _truncated_messages, _archived_messages = await _prepare_passthrough_cut(
         llama_backend, body, _truncate_policy, payload
     )
     _context_was_truncated = _truncated_messages > 0
 
     def _apply_nonstream_truncation(err_text: str) -> bool:
         nonlocal _context_was_truncated, _truncated_messages
-        dropped = _apply_measured_overflow_truncation(body, err_text, _truncate_policy)
-        if dropped is None:
+        result = _apply_measured_overflow_truncation(
+            body, err_text, _truncate_policy, getattr(payload, "thread_id", None)
+        )
+        if result is None:
             return False
+        dropped, archived = result
         _context_was_truncated = True
         _truncated_messages += dropped
+        _archived_messages += archived
         _remember_passthrough_cut(
             _uncut_messages, body, _truncate_policy, _truncated_messages, _cut_scope
         )
