@@ -221,13 +221,13 @@ jobs:
               sys.exit("Windows installer does not verify the account settings router.")
           if "desktop_studio_home" not in installer:
               sys.exit("Windows installer does not follow the Desktop-selected Studio home.")
-          verify_start_marker = "$verify = @'\\n"
-          verify_end_marker = "\\n'@\\n$previousExpectedVenv"
-          verify_start = installer.find(verify_start_marker)
-          verify_end = installer.find(verify_end_marker, verify_start + len(verify_start_marker))
-          if verify_start < 0 or verify_end < 0:
+          verify_start_marker = "$verify = @'"
+          verify_start_marker_index = installer.find(verify_start_marker)
+          verify_start = installer.find("\n", verify_start_marker_index) + 1 if verify_start_marker_index >= 0 else -1
+          verify_end = installer.find("\n'@\n$previousExpectedVenv", verify_start)
+          if verify_start <= 0 or verify_end < 0:
               sys.exit("Could not locate the embedded Python verification script.")
-          verify_code = installer[verify_start + len(verify_start_marker):verify_end]
+          verify_code = installer[verify_start:verify_end]
           try:
               compile(verify_code, "<apply-local-memory-wheel verification>", "exec")
           except SyntaxError as error:
