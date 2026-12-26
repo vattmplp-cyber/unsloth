@@ -183,6 +183,7 @@ jobs:
           required = {
               "studio/backend/core/memory_archive.py",
               "studio/backend/core/chat_memory.py",
+              "studio/backend/models/providers.py",
               "studio/backend/routes/settings.py",
               "studio/frontend/dist/index.html",
           }
@@ -191,7 +192,14 @@ jobs:
           missing = sorted(required - names)
           if missing:
               sys.exit(f"Feature wheel is incomplete; missing: {missing}")
-          print(f"Validated feature backend wheel: {wheels[0]}")
+          with zipfile.ZipFile(wheels[0]) as archive:
+              provider_schema = archive.read("studio/backend/models/providers.py").decode("utf-8")
+              settings_routes = archive.read("studio/backend/routes/settings.py").decode("utf-8")
+          if "reasoning_effort_levels: Optional[list[StrictStr]] = None" not in provider_schema:
+              sys.exit("Feature wheel does not contain the custom reasoning effort-level schema.")
+          if '@_account_settings_router.get("/history-archive/settings")' not in settings_routes:
+              sys.exit("Feature wheel does not contain the History Archive settings route.")
+          print(f"Validated History Archive routes and custom reasoning schema in: {wheels[0]}")
           '@ | python -
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
@@ -230,11 +238,14 @@ jobs:
           2. Run Unsloth-Local-Memory-Windows-x64.exe and finish installation.
           3. Launch Unsloth once and let its first-run backend installation finish.
           4. Exit Unsloth completely, including its tray process.
-          5. Open PowerShell in this extracted folder and run:
+          5. IMPORTANT: the desktop installer alone does not update the Python backend.
+             Open PowerShell in this extracted folder and run:
                Set-ExecutionPolicy -Scope Process Bypass
                .\apply-local-memory-wheel.ps1
              For a custom Studio home:
                .\apply-local-memory-wheel.ps1 -StudioHome 'C:\path\to\studio'
+             The script verifies that the installed backend includes both the History Archive
+             API route and the custom reasoning_effort_levels schema. Do not skip this step.
           6. Start Unsloth again. The local-memory backend from this exact commit is now installed.
 
           KEEP YOUR DATA

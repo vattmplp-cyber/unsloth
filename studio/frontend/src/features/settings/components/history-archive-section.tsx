@@ -8,6 +8,8 @@ import { Switch } from "@/components/ui/switch";
 import { SettingsSection } from "./settings-section";
 import { SettingsRow } from "./settings-row";
 import { useChatRuntimeStore } from "@/features/chat/stores/chat-runtime-store";
+import { authFetch } from "@/features/auth/api";
+import { readFastApiError } from "@/lib/format-fastapi-error";
 
 type ArchiveSettings = {
   archiveEnabled: boolean;
@@ -22,9 +24,19 @@ type ArchiveStats = { dbPath: string; sizeBytes: number; archivedMessageCount: n
 type Match = { chat_id: string; role: string; created_at: number; snippet: string };
 
 async function request<T>(url: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(url, { credentials: "same-origin", ...init });
-  if (!response.ok) throw new Error((await response.text()) || response.statusText);
-  return response.json() as Promise<T>;
+  // Use the shared authenticated transport: Desktop's webview origin is tauri://localhost,
+  // while the Studio API listens on its dynamically assigned loopback port.
+  const response = await authFetch(url, init);
+  if (!response.ok) {
+    throw new Error(await readFastApiError(response, "History Archive request failed"));
+  }
+  const contentType = response.headers.get("content-type") ?? "";
+  if (!/(?:^|\\/)json(?:;|$)|\\+json(?:;|$)/i.test(contentType)) {
+    throw new Error(
+      "History Archive API returned HTML instead of JSON. The feature backend may not be installed; apply the matching backend wheel and restart Studio.",
+    );
+  }
+  return (await response.json()) as T;
 }
 
 export function HistoryArchiveSection() {

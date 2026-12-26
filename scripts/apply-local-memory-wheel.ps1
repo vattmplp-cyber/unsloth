@@ -63,6 +63,7 @@ if ($LASTEXITCODE -ne 0) {
 }
 
 $verify = @'
+import inspect
 import pathlib
 import sys
 import studio
@@ -70,8 +71,48 @@ import studio
 backend_root = pathlib.Path(studio.__file__).resolve().parent / "backend"
 sys.path.insert(0, str(backend_root))
 from core import memory_archive
+from models.providers import ProviderReasoningConfig
+from routes import settings as settings_routes
 
-print("memory_archive:", memory_archive.__file__)
+expected_archive = (backend_root / "core" / "memory_archive.py").resolve()
+actual_archive = pathlib.Path(inspect.getfile(memory_archive)).resolve()
+if actual_archive != expected_archive:
+    raise SystemExit(
+        f"Wrong History Archive module loaded: expected {expected_archive}, got {actual_archive}"
+    )
+
+expected_provider_models = (backend_root / "models" / "providers.py").resolve()
+actual_provider_models = pathlib.Path(inspect.getfile(ProviderReasoningConfig)).resolve()
+if actual_provider_models != expected_provider_models:
+    raise SystemExit(
+        f"Wrong provider schema loaded: expected {expected_provider_models}, got {actual_provider_models}"
+    )
+if "reasoning_effort_levels" not in ProviderReasoningConfig.model_fields:
+    raise SystemExit(
+        "The installed backend is too old: ProviderReasoningConfig does not support "
+        "reasoning_effort_levels. Install the matching feature-branch wheel."
+    )
+probe = ProviderReasoningConfig.model_validate({
+    "enabled": True,
+    "style": "reasoning_effort",
+    "reasoning_effort_levels": ["none", "minimal", "medium", "high"],
+})
+if probe.reasoning_effort_levels != ["none", "minimal", "medium", "high"]:
+    raise SystemExit("The installed backend did not preserve custom reasoning effort levels.")
+
+archive_routes = {
+    getattr(route, "path", "")
+    for route in settings_routes.router.routes
+}
+if "/history-archive/settings" not in archive_routes:
+    raise SystemExit(
+        "The installed backend is missing /api/settings/history-archive/settings."
+    )
+
+print("memory_archive:", actual_archive)
+print("provider schema:", actual_provider_models)
+print("History Archive route: /api/settings/history-archive/settings")
+print("Custom reasoning effort levels: supported")
 print("backend root:", backend_root)
 '@
 & $Python -c $verify
