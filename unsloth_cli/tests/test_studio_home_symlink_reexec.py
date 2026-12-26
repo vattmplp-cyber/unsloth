@@ -183,6 +183,7 @@ def test_symlinked_venv_execs_through_the_linked_interpreter(tmp_path, monkeypat
     assert argv[:3] == [str(link / "bin" / "python"), "-c", studio_mod._WINDOWS_CLI_ENTRYPOINT]
     assert argv[3:5] == ["studio", "run"]
 
+
 def test_find_run_py_prefers_managed_venv_when_launcher_is_outside_it(tmp_path, monkeypatch):
     studio_mod = _studio()
     studio_home = tmp_path / "studio-home"
@@ -216,7 +217,7 @@ def test_find_frontend_dist_prefers_managed_venv_when_launcher_is_outside_it(tmp
         (dist / "index.html").write_text("<!doctype html>", encoding = "utf-8")
 
     monkeypatch.setattr(studio_mod, "STUDIO_HOME", studio_home)
-    monkeypatch.setattr(studio_mod, "_PACKAGE_ROOT", global_dist.parents[3])
+    monkeypatch.setattr(studio_mod, "_PACKAGE_ROOT", global_dist.parents[2])
     monkeypatch.setattr(sys, "prefix", str(tmp_path / "uv" / "python"))
 
     assert studio_mod._find_frontend_dist() == managed_dist

@@ -9,25 +9,17 @@ param(
 $ErrorActionPreference = "Stop"
 
 if ([string]::IsNullOrWhiteSpace($StudioHome)) {
-    if (-not [string]::IsNullOrWhiteSpace($env:UNSLOTH_STUDIO_HOME)) {
-        $StudioHome = $env:UNSLOTH_STUDIO_HOME.Trim()
-    } elseif (-not [string]::IsNullOrWhiteSpace($env:STUDIO_HOME)) {
-        $StudioHome = $env:STUDIO_HOME.Trim()
-    } elseif (-not [string]::IsNullOrWhiteSpace($env:UNSLOTH_HOME)) {
-        $StudioHome = Join-Path $env:UNSLOTH_HOME.Trim() "studio"
+    # Match studio_home.rs exactly: Tauri uses this pointer, otherwise ~/.unsloth/studio.
+    # Shell env overrides do not change the install root selected by the Desktop app.
+    $desktopHomePointer = Join-Path $env:USERPROFILE ".unsloth\desktop_studio_home"
+    $selectedHome = $null
+    if (Test-Path -LiteralPath $desktopHomePointer -PathType Leaf) {
+        $selectedHome = (Get-Content -LiteralPath $desktopHomePointer -Raw -ErrorAction Stop).Trim()
+    }
+    if (-not [string]::IsNullOrWhiteSpace($selectedHome) -and [System.IO.Path]::IsPathRooted($selectedHome)) {
+        $StudioHome = $selectedHome
     } else {
-        # Tauri persists a user-selected root here. Match studio_home.rs instead of silently
-        # installing the wheel into the default root while Desktop launches a custom root.
-        $desktopHomePointer = Join-Path $env:USERPROFILE ".unsloth\desktop_studio_home"
-        $selectedHome = $null
-        if (Test-Path -LiteralPath $desktopHomePointer -PathType Leaf) {
-            $selectedHome = (Get-Content -LiteralPath $desktopHomePointer -Raw -ErrorAction Stop).Trim()
-        }
-        if (-not [string]::IsNullOrWhiteSpace($selectedHome) -and [System.IO.Path]::IsPathRooted($selectedHome)) {
-            $StudioHome = $selectedHome
-        } else {
-            $StudioHome = Join-Path $env:USERPROFILE ".unsloth\studio"
-        }
+        $StudioHome = Join-Path $env:USERPROFILE ".unsloth\studio"
     }
 }
 

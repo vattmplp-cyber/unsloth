@@ -699,7 +699,13 @@ def _find_run_py() -> Optional[Path]:
 
     package_run = _PACKAGE_ROOT / "studio" / "backend" / "run.py"
     if package_run.is_file():
-        return package_run
+        # A source checkout is a legitimate fallback for development. A wheel installed in
+        # another Python's site-packages is not: launching it with the managed interpreter
+        # recreates the mixed-version backend this resolver is meant to prevent.
+        package_root_is_source = (_PACKAGE_ROOT / "pyproject.toml").is_file()
+        if in_managed_venv or package_root_is_source:
+            return package_run
+        return None
     for candidate in managed_candidates:
         if candidate.is_file():
             return candidate
@@ -842,10 +848,15 @@ def _find_frontend_dist() -> Optional[Path]:
         managed_candidates.append(repo_root / "studio" / "frontend" / "dist")
 
     package_candidate = _PACKAGE_ROOT / "studio" / "frontend" / "dist"
-    if _running_in_studio_venv(venv_dir):
+    in_managed_venv = _running_in_studio_venv(venv_dir)
+    if in_managed_venv:
         candidates = [package_candidate, *managed_candidates]
     else:
-        candidates = [*managed_candidates, package_candidate]
+        candidates = list(managed_candidates)
+        # Permit an editable checkout for development, but do not serve a frontend from an
+        # unrelated globally installed wheel when Desktop targets another venv.
+        if (_PACKAGE_ROOT / "pyproject.toml").is_file():
+            candidates.append(package_candidate)
     seen: set[Path] = set()
     for c in candidates:
         try:
