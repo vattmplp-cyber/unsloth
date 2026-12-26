@@ -194,6 +194,15 @@ def archive_messages(chat_id: str, messages: list[dict[str, Any]]) -> int:
         conn.close()
 
 
+def archive_evicted_messages(
+    chat_id: str, before: list[dict[str, Any]], after: list[dict[str, Any]]
+) -> int:
+    """Index exactly the messages removed by a compaction fit."""
+    from core.inference.context_window import evicted_messages
+
+    return archive_messages(chat_id, evicted_messages(before, after))
+
+
 def sanitize_match_query(query: str) -> str:
     """Convert arbitrary model/user text into a safe unicode61 OR query."""
     if not isinstance(query, str):
