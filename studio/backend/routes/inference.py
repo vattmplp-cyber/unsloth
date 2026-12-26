@@ -56794,7 +56794,7 @@ async def _openai_passthrough_stream_admitted(
         client = _llama_stream_client()
         _truncate_policy = _overflow_truncation_policy(payload)
         _truncate_budget = _OVERFLOW_TRUNCATE_MAX_RETRIES if _truncate_policy else 0
-        _uncut_messages, _cut_scope, _truncated_messages = await _prepare_passthrough_cut(
+        _uncut_messages, _cut_scope, _truncated_messages, _archived_messages = await _prepare_passthrough_cut(
             llama_backend, body, _truncate_policy, payload
         )
         _context_was_truncated = _truncated_messages > 0
