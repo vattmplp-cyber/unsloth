@@ -37,8 +37,17 @@ use version::{
     managed_backend_version_stale_reason, MIN_DESKTOP_BACKEND_VERSION,
 };
 
+/// Custom downstream builds can opt out of implicit launch-time repair. Explicit user
+/// repair and the Desktop application's own updater remain available.
+fn release_auto_repair_enabled(is_release: bool, disable_override: Option<&str>) -> bool {
+    is_release && disable_override != Some("1")
+}
+
 fn release_auto_repair() -> bool {
-    !cfg!(debug_assertions)
+    release_auto_repair_enabled(
+        !cfg!(debug_assertions),
+        option_env!("UNSLOTH_DISABLE_RELEASE_AUTO_REPAIR"),
+    )
 }
 
 /// Whether repair cannot reach the managed install (missing profile/path, or env held elsewhere).
@@ -412,6 +421,26 @@ mod tests {
     use super::*;
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     use tokio::net::TcpListener;
+
+    #[test]
+    fn custom_release_can_disable_launch_time_auto_repair() {
+        assert!(release_auto_repair_enabled(true, None));
+        assert!(!release_auto_repair_enabled(true, Some("1")));
+        assert!(release_auto_repair_enabled(true, Some("0")));
+        assert!(!release_auto_repair_enabled(false, None));
+        assert!(!release_auto_repair_enabled(false, Some("1")));
+    }
+
+    #[test]
+    fn release_auto_repair_uses_the_build_time_override() {
+        assert_eq!(
+            release_auto_repair(),
+            release_auto_repair_enabled(
+                !cfg!(debug_assertions),
+                option_env!("UNSLOTH_DISABLE_RELEASE_AUTO_REPAIR"),
+            )
+        );
+    }
 
     #[test]
     fn choose_preflight_classifies_core_cases() {
