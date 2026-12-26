@@ -1368,11 +1368,18 @@ def _apply_overflow_truncation(
     return True
 
 
-def _apply_measured_overflow_truncation(body: dict, err_text: str, policy: str) -> Optional[int]:
-    before = len(body.get("messages") or [])
+def _apply_measured_overflow_truncation(
+    body: dict, err_text: str, policy: str, thread_id: Optional[str] = None
+) -> Optional[tuple[int, int]]:
+    before = list(body.get("messages") or [])
     if not _apply_overflow_truncation(body, err_text, policy):
         return None
-    return max(0, before - len(body.get("messages") or []))
+    after = body.get("messages") or []
+    dropped = max(0, len(before) - len(after))
+    from core import memory_archive
+
+    archived = memory_archive.archive_evicted_messages(thread_id, before, after) if thread_id else 0
+    return dropped, archived
 
 
 def _passthrough_cut_scope(llama_backend, body: dict) -> tuple:
@@ -1443,6 +1450,15 @@ async def _prepare_passthrough_cut(
     dropped = await asyncio.to_thread(
         _replay_passthrough_cut, body, policy, getattr(llama_backend, "context_length", None), scope
     )
+    archived = 0
+    if dropped and payload is not None and getattr(payload, "thread_id", None):
+        from core import memory_archive
+        archived = await asyncio.to_thread(
+            memory_archive.archive_evicted_messages,
+            str(payload.thread_id),
+            uncut,
+            body.get("messages") or [],
+        )
     if dropped:
         await _resize_thought_budget(
             body,
@@ -1452,7 +1468,7 @@ async def _prepare_passthrough_cut(
             request = request,
             cancel_event = cancel_event,
         )
-    return uncut, scope, dropped
+    return uncut, scope, dropped, archived
 
 
 def _anthropic_stream_error_event(exc, *, force: bool = False):
