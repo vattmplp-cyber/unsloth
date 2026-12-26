@@ -153,6 +153,21 @@ def test_delete_and_reset_keep_external_content_fts_in_sync_and_preserve_learned
         conn.close()
 
 
+def test_archive_on_compact_setting_disables_fts_writes(archive_db):
+    settings, connect = archive_db
+    settings["history_archive_settings"]["archiveOnCompact"] = False
+    assert memory_archive.archive_messages(
+        "chat-a", [_message("user", "must not be indexed")]
+    ) == 0
+    conn = connect()
+    try:
+        assert conn.execute(
+            "SELECT COUNT(*) FROM history_archive_meta"
+        ).fetchone()[0] == 0
+    finally:
+        conn.close()
+
+
 def test_off_blocks_recall_learned_memory_and_compaction_archive(archive_db):
     settings, _ = archive_db
     settings["memory_mode:chat-a"] = "off"
