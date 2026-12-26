@@ -66,13 +66,17 @@ export const CompactionDivider: FC<
   const dropped = truncation.dropped_messages;
   const archived = truncation.archived_messages ?? 0;
   const recalled = truncation.recalled_chunks ?? 0;
+  const label =
+    archived > 0
+      ? `Compacted · ${archived} msgs archived`
+      : COMPACTION_NOTICE_LABEL[kind];
   const before = truncation.prompt_tokens_before;
   const after = truncation.prompt_tokens_after;
 
   return (
     <DividerRule
       className={className}
-      label={COMPACTION_NOTICE_LABEL[kind]}
+      label={label}
       kind={kind}
     >
       <div className="grid max-w-72 gap-1.5 text-xs">
