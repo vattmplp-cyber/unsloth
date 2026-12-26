@@ -7026,6 +7026,100 @@ def put_learned_memory(
     return get_learned_memory(project_id, thread_id, current_subject)
 
 
+
+
+class HistoryArchiveSettingsPatch(BaseModel):
+    model_config = ConfigDict(extra = "forbid")
+    archiveEnabled: Optional[StrictBool] = None
+    archiveOnCompact: Optional[StrictBool] = None
+    stripThinkBeforeIndex: Optional[StrictBool] = None
+    defaultChatMemoryMode: Optional[Literal["off", "this_chat", "all_chats"]] = None
+    defaultRecallScope: Optional[Literal["current", "all"]] = None
+    maxRecallResults: Optional[StrictInt] = Field(default = None, ge = 1, le = 10)
+    recallSnippetLength: Optional[StrictInt] = Field(default = None, ge = 150, le = 1200)
+
+
+@_account_settings_router.get("/history-archive/settings")
+def get_history_archive_settings(current_subject: str = Depends(get_current_subject)):
+    from core import memory_archive
+    return memory_archive.settings()
+
+
+@_account_settings_router.put("/history-archive/settings")
+def put_history_archive_settings(
+    payload: HistoryArchiveSettingsPatch,
+    current_subject: str = Depends(get_current_subject),
+    _ui_session: None = Depends(_require_ui_session),
+):
+    from core import memory_archive
+    try:
+        return memory_archive.save_settings(payload.model_dump(exclude_unset = True))
+    except ValueError as exc:
+        raise HTTPException(status_code = 422, detail = str(exc)) from exc
+
+
+@_account_settings_router.get("/history-archive/stats")
+def get_history_archive_stats(current_subject: str = Depends(get_current_subject)):
+    from core import memory_archive
+    return memory_archive.stats()
+
+
+@_account_settings_router.get("/history-archive/search")
+def search_history_archive(
+    query: str,
+    scope: Literal["current", "all"] = "current",
+    chat_id: Optional[str] = None,
+    limit: int = 5,
+    current_subject: str = Depends(get_current_subject),
+):
+    from core import memory_archive
+    return {"results": memory_archive.search(query, chat_id = chat_id, scope = scope, limit = limit)}
+
+
+@_account_settings_router.get("/history-archive/export")
+def export_history_archive(current_subject: str = Depends(get_current_subject)):
+    from core import memory_archive
+    return memory_archive.export_json()
+
+
+@_account_settings_router.delete("/history-archive/chat/{chat_id}")
+def delete_history_archive_chat(
+    chat_id: str,
+    current_subject: str = Depends(get_current_subject),
+    _ui_session: None = Depends(_require_ui_session),
+):
+    from core import memory_archive
+    return {"deletedCount": memory_archive.delete_chat(chat_id)}
+
+
+@_account_settings_router.post("/history-archive/reset")
+def reset_history_archive(
+    current_subject: str = Depends(get_current_subject),
+    _ui_session: None = Depends(_require_ui_session),
+):
+    from core import memory_archive
+    return {"deletedCount": memory_archive.reset()}
+
+
+class PinMemoryPayload(BaseModel):
+    model_config = ConfigDict(extra = "forbid")
+    content: StrictStr = Field(min_length = 1, max_length = 12000)
+    thread_id: Optional[StrictStr] = None
+
+
+@_account_settings_router.post("/history-archive/pin")
+def pin_history_message(
+    payload: PinMemoryPayload,
+    current_subject: str = Depends(get_current_subject),
+    _ui_session: None = Depends(_require_ui_session),
+):
+    from core import memory_archive
+    try:
+        return memory_archive.pin_to_memory(payload.content, payload.thread_id)
+    except ValueError as exc:
+        raise HTTPException(status_code = 409, detail = str(exc)) from exc
+
+
 router.include_router(_account_settings_router)
 router.include_router(_shared_settings_router)
 router.include_router(_owner_settings_router)
