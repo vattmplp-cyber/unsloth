@@ -1376,9 +1376,13 @@ def _apply_measured_overflow_truncation(
         return None
     after = body.get("messages") or []
     dropped = max(0, len(before) - len(after))
-    from core import memory_archive
-
-    archived = memory_archive.archive_evicted_messages(thread_id, before, after) if thread_id else 0
+    archived = 0
+    if thread_id:
+        try:
+            from core import memory_archive
+            archived = memory_archive.archive_evicted_messages(thread_id, before, after)
+        except Exception as exc:  # noqa: BLE001 -- archive failures must not fail inference
+            logger.warning("Could not index overflow-truncated history: %s", exc)
     return dropped, archived
 
 
@@ -1452,13 +1456,16 @@ async def _prepare_passthrough_cut(
     )
     archived = 0
     if dropped and payload is not None and getattr(payload, "thread_id", None):
-        from core import memory_archive
-        archived = await asyncio.to_thread(
-            memory_archive.archive_evicted_messages,
-            str(payload.thread_id),
-            uncut,
-            body.get("messages") or [],
-        )
+        try:
+            from core import memory_archive
+            archived = await asyncio.to_thread(
+                memory_archive.archive_evicted_messages,
+                str(payload.thread_id),
+                uncut,
+                body.get("messages") or [],
+            )
+        except Exception as exc:  # noqa: BLE001 -- archive failures must not fail inference
+            logger.warning("Could not index replay-truncated history: %s", exc)
     if dropped:
         await _resize_thought_budget(
             body,
