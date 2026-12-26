@@ -117,7 +117,7 @@ print("backend root:", backend_root)
 '@
 & $Python -c $verify
 if ($LASTEXITCODE -ne 0) {
-    throw "The installed backend could not import memory_archive."
+    throw "The installed backend failed History Archive/custom reasoning feature verification (exit $LASTEXITCODE)."
 }
 
 Write-Host ""
