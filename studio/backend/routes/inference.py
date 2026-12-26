@@ -5204,6 +5204,26 @@ def _memory_tool_requested(payload) -> bool:
     return thread_context(getattr(payload, "thread_id", None)) is not None
 
 
+def _history_recall_requested(payload) -> bool:
+    """History recall must not extend a caller-owned or explicitly restricted tool catalog."""
+    if (
+        getattr(payload, "tools", None) is not None
+        or getattr(payload, "enabled_tools", None) is not None
+        or getattr(payload, "tool_choice", None) == "none"
+        or _tool_calls_are_disabled(payload)
+        or (getattr(payload, "n", None) or 1) > 1
+        or _response_format_constrains_decoding(payload)
+        or _raw_grammar_fields(payload)
+        or (
+            _has_openai_tool_history(getattr(payload, "messages", None) or [])
+            and not _only_studio_tool_history(payload)
+        )
+        or hasattr(payload, "_scheduled_memory")
+    ):
+        return False
+    return True
+
+
 def _base_enable_tools(payload) -> Optional[bool]:
     """Tool selection before optional memory tools; the CLI policy outranks request flags."""
     from state.tool_policy import get_tool_policy, get_tool_policy_default
@@ -7176,9 +7196,10 @@ async def _select_request_tools(
     )
     # History recall is a local memory capability, not the code Tools or MCP switch.
     from core.chat_memory import recall_offer
-    recall_tools = recall_offer(
-        getattr(payload, "thread_id", None),
-        scheduled=hasattr(payload, "_scheduled_memory"),
+    recall_tools = (
+        recall_offer(getattr(payload, "thread_id", None))
+        if tools_on and not recall_only and _history_recall_requested(payload)
+        else []
     )
     if memory_tools and (
         not _base_enable_tools(payload) or not _launcher_tool_catalog_applies(payload, ui_events)

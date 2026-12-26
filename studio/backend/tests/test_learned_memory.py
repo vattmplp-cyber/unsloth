@@ -934,6 +934,31 @@ def test_recall_history_offer_is_gated_by_archive_and_chat_mode(
     assert ("recall_history" in names) is expected
 
 
+@pytest.mark.parametrize(
+    "fields",
+    [
+        {"tools": []},
+        {"enabled_tools": []},
+        {"tool_choice": "none"},
+        {"max_tool_calls_per_message": 0},
+        {"n": 2},
+    ],
+)
+def test_recall_history_respects_restricted_tool_catalogs(fields):
+    from routes import inference as inf
+
+    payload = ChatCompletionRequest(model="test", thread_id="chat", **fields)
+    assert not inf._history_recall_requested(payload)
+
+
+def test_recall_history_is_not_requested_for_scheduled_payloads():
+    from routes import inference as inf
+
+    payload = ChatCompletionRequest(model="test", thread_id="chat")
+    payload._scheduled_memory = None
+    assert not inf._history_recall_requested(payload)
+
+
 def test_recall_history_offer_is_hidden_for_scheduled_runs(monkeypatch):
     from core import memory_archive
 
