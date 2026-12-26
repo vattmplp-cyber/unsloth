@@ -31,7 +31,7 @@ async function request<T>(url: string, init?: RequestInit): Promise<T> {
     throw new Error(await readFastApiError(response, "History Archive request failed"));
   }
   const contentType = response.headers.get("content-type") ?? "";
-  if (!/(?:^|\\/)json(?:;|$)|\\+json(?:;|$)/i.test(contentType)) {
+  if (!contentType.toLowerCase().includes("json")) {
     throw new Error(
       "History Archive API returned HTML instead of JSON. The feature backend may not be installed; apply the matching backend wheel and restart Studio.",
     );
