@@ -34235,15 +34235,6 @@ def _fit_external_context(
             truncation["archived_messages"] = (
                 truncation.get("archived_messages", 0) + archived_first
             )
-    if truncation and thread_id:
-        # Archive precisely the messages this final fitted request evicted, not the transcript rewrite.
-        from core import memory_archive
-        from core.inference.context_window import evicted_messages as _evicted_messages
-        evicted_batch = _evicted_messages(unsummarised or messages, fitted)
-        archived_count = memory_archive.archive_messages(
-            str(thread_id), evicted_batch
-        )
-        truncation = {**truncation, "archivedCount": archived_count}
     return fitted, truncation, max_tokens
 
 
