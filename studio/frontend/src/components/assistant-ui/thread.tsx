@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import "@/i18n/en/surfaces";
 import { MemoryToolUI } from "./tool-ui-memory";
+import { RecallHistoryToolUI } from "./tool-ui-recall-history";
 // Copyright 2026-present the Unsloth AI Inc. team. All rights reserved. See /studio/LICENSE.AGPL-3.0
 
 import {
@@ -9074,6 +9075,7 @@ const ASSISTANT_PART_COMPONENTS = {
       search_knowledge_base: KnowledgeBaseToolUIConfirmable,
       read_skill: ReadSkillToolUIConfirmable,
       update_memory: withToolConfirmation(MemoryToolUI),
+      recall_history: RecallHistoryToolUI,
       studio_load_skill: ReadSkillToolUIConfirmable,
       python: PythonToolUIConfirmable,
       terminal: TerminalToolUIConfirmable,
@@ -9912,6 +9914,56 @@ const AssistantActionBar: FC = () => {
                   {t("messageActions.saveToProjectSources")}
                 </ActionBarMorePrimitive.Item>
               )}
+              <ActionBarMorePrimitive.Item
+                onSelect={() => {
+                  const text = stripSearchImageTokens(
+                    replySourceMarkdown(
+                      aui.message().getState().content,
+                      toolResultModelText,
+                    ),
+                  ).trim();
+                  if (!text) {
+                    toast.info(translate("messageActions.toast.noContent"));
+                    return;
+                  }
+                  const threadId =
+                    aui.threadListItem().getState().remoteId ||
+                    useChatRuntimeStore.getState().activeThreadId;
+                  // learned_memory stores pinned facts at 1,800 characters per entry.
+                  const truncated = text.length > 1800;
+                  const content = truncated
+                    ? `${text.slice(0, 1799).trimEnd()}…`
+                    : text;
+                  void fetch("/api/settings/history-archive/pin", {
+                    method: "POST",
+                    credentials: "same-origin",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ content, thread_id: threadId || null }),
+                  }).then(async (response) => {
+                    if (!response.ok) {
+                      const body = await response.json().catch(() => null);
+                      const detail =
+                        body && typeof body === "object" && "detail" in body
+                          ? String(body.detail)
+                          : response.statusText;
+                      throw new Error(detail || "Could not pin this message.");
+                    }
+                    toast.success(translate("messageActions.toast.pinSuccess"), {
+                      description: truncated
+                        ? translate("messageActions.toast.pinTruncated")
+                        : undefined,
+                    });
+                  }).catch((error: unknown) => {
+                    toast.error(translate("messageActions.toast.pinFailed"), {
+                      description: error instanceof Error ? error.message : String(error),
+                    });
+                  });
+                }}
+                className="aui-action-bar-more-item flex cursor-pointer select-none items-center gap-2 rounded-md px-3 py-2 text-sm outline-none hover:bg-accent hover:text-accent-foreground focus:bg-accent focus:text-accent-foreground"
+              >
+                <HugeiconsIcon icon={BookmarkIcon} strokeWidth={1.75} className="size-icon" />
+                {t("messageActions.pinToMemory")}
+              </ActionBarMorePrimitive.Item>
               <BookmarkTurnMenuItem className="aui-action-bar-more-item flex cursor-pointer select-none items-center gap-2 rounded-md px-3 py-2 text-sm outline-none hover:bg-accent hover:text-accent-foreground focus:bg-accent focus:text-accent-foreground" />
             </div>
           </ActionBarMorePrimitive.Content>
