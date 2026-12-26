@@ -612,7 +612,7 @@ mod tests {
         configure_tauri_update_environment(&mut cmd);
         let value = cmd
             .get_envs()
-            .find(|(key, _)| key == OsStr::new("SKIP_STUDIO_BASE"))
+            .find(|(key, _)| *key == OsStr::new("SKIP_STUDIO_BASE"))
             .and_then(|(_, value)| value);
         if option_env!("UNSLOTH_PRESERVE_BACKEND_PACKAGES") == Some("1") {
             assert_eq!(value, Some(OsStr::new("1")));
