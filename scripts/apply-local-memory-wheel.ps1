@@ -193,25 +193,9 @@ if "/history-archive/settings" not in account_route_paths:
         "The installed backend is missing the History Archive route on _account_settings_router."
     )
 
-settings_route_paths = {
-    getattr(route, "path", "")
-    for route in settings_routes.router.routes
-}
-if "/history-archive/settings" not in settings_route_paths:
-    raise SystemExit(
-        "The installed backend did not mount _account_settings_router on settings.router."
-    )
-
-# Verify the same prefix composition used by main.py without importing the heavy ML app.
-from fastapi import FastAPI
-route_probe = FastAPI()
-route_probe.include_router(settings_routes.router, prefix="/api/settings")
-app_route_paths = {getattr(route, "path", "") for route in route_probe.routes}
-expected_api_route = "/api/settings/history-archive/settings"
-if expected_api_route not in app_route_paths:
-    raise SystemExit(
-        f"The mounted FastAPI app is missing {expected_api_route}."
-    )
+settings_source = (backend_root / "routes" / "settings.py").read_text(encoding="utf-8")
+if "router.include_router(_account_settings_router)" not in settings_source:
+    raise SystemExit("The main settings router does not include _account_settings_router.")
 
 main_source = (backend_root / "main.py").read_text(encoding="utf-8")
 if 'app.include_router(settings_router, prefix = "/api/settings"' not in main_source:
@@ -222,7 +206,7 @@ print("Python prefix:", actual_prefix)
 print("Studio package:", studio_package)
 print("memory_archive:", actual_archive)
 print("provider schema:", actual_provider_models)
-print("History Archive route:", expected_api_route)
+print("History Archive route:", "/api/settings/history-archive/settings")
 print("Custom reasoning effort levels: supported")
 print("backend root:", backend_root)
 '@

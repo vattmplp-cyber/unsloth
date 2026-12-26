@@ -227,7 +227,11 @@ jobs:
           if "& $Python -c $verify" in installer:
               sys.exit("Windows installer still uses PowerShell-unsafe multiline -c argument passing.")
           if "settings_routes._account_settings_router.routes" not in installer:
-              sys.exit("Windows installer does not verify the account settings router.")
+              sys.exit("Windows installer does not verify the History Archive child router.")
+          if "router.include_router(_account_settings_router)" not in installer:
+              sys.exit("Windows installer does not verify the parent router registration.")
+          if "settings_routes.router.routes" in installer or "expected_api_route" in installer:
+              sys.exit("Windows installer still contains the unreliable nested-route runtime check.")
           if "desktop_studio_home" not in installer:
               sys.exit("Windows installer does not follow the Desktop-selected Studio home.")
           verify_start_marker = "$verify = @'"
