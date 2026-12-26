@@ -934,6 +934,20 @@ def test_recall_history_offer_is_gated_by_archive_and_chat_mode(
     assert ("recall_history" in names) is expected
 
 
+def test_recall_history_offer_is_hidden_for_scheduled_runs(monkeypatch):
+    from core import memory_archive
+
+    monkeypatch.setattr(
+        memory_archive,
+        "settings",
+        lambda: {"archiveEnabled": True, "defaultRecallScope": "all"},
+    )
+    monkeypatch.setattr(memory_archive, "chat_mode", lambda _thread_id: "all_chats")
+
+    assert memory.recall_offer("chat") == [memory.RECALL_TOOL]
+    assert memory.recall_offer("chat", scheduled=True) == []
+
+
 def test_explicit_memory_scope_takes_priority(db):
     description = memory.offer("project-chat")[0]["function"]["description"]
     assert "If the user names a scope" in description

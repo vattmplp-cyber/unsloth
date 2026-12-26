@@ -422,6 +422,7 @@ export const SETTINGS_NAV_GROUPS: {
       "resources",
       "chat",
       "personalization",
+      "memory",
       "voice",
       "browser",
       "keyboard-shortcuts",

@@ -7176,7 +7176,10 @@ async def _select_request_tools(
     )
     # History recall is a local memory capability, not the code Tools or MCP switch.
     from core.chat_memory import recall_offer
-    recall_tools = recall_offer(getattr(payload, "thread_id", None))
+    recall_tools = recall_offer(
+        getattr(payload, "thread_id", None),
+        scheduled=hasattr(payload, "_scheduled_memory"),
+    )
     if memory_tools and (
         not _base_enable_tools(payload) or not _launcher_tool_catalog_applies(payload, ui_events)
     ):

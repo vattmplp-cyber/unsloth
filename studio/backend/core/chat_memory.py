@@ -483,7 +483,9 @@ RECALL_TOOL = {
 }
 
 
-def recall_offer(thread_id):
+def recall_offer(thread_id, *, scheduled=False):
+    if scheduled:
+        return []
     from core import memory_archive
     mode = memory_archive.chat_mode(thread_id)
     if mode == "off" or not memory_archive.settings()["archiveEnabled"]:
