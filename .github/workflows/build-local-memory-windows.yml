@@ -201,6 +201,7 @@ jobs:
               provider_schema = archive.read("studio/backend/models/providers.py").decode("utf-8")
               settings_routes = archive.read("studio/backend/routes/settings.py").decode("utf-8")
               studio_cli = archive.read("unsloth_cli/commands/studio.py").decode("utf-8")
+          installer = pathlib.Path("scripts/apply-local-memory-wheel.ps1").read_text(encoding="utf-8-sig")
           if "reasoning_effort_levels: Optional[list[StrictStr]] = None" not in provider_schema:
               sys.exit("Feature wheel does not contain the custom reasoning effort-level schema.")
           if '@_account_settings_router.get("/history-archive/settings")' not in settings_routes:
@@ -217,7 +218,6 @@ jobs:
               sys.exit(f"Packaged Studio launcher has invalid Python syntax: {error}")
           if "executable=%s prefix=%s backend_entry=%s" not in pathlib.Path("studio/backend/run.py").read_text(encoding="utf-8"):
               sys.exit("Backend startup log does not identify the Python executable and backend entrypoint.")
-          installer = pathlib.Path("scripts/apply-local-memory-wheel.ps1").read_text(encoding="utf-8-sig")
           if "$verify | & $Python -" not in installer:
               sys.exit("Windows installer must pass verification Python through stdin (PowerShell 5.1 safe).")
           if "& $Python -c $verify" in installer:
