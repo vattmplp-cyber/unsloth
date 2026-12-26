@@ -54,7 +54,6 @@ function timestamp(value: number | string): string {
 
 export const RecallHistoryToolUI: ToolCallMessagePartComponent<RecallHistoryArgs> = ({
   result,
-  status,
 }) => {
   const snippets = recallSnippets(result);
   const fallbackText = result == null ? "" : stringifyToolResult(result);
