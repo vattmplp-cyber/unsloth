@@ -8,6 +8,7 @@ import { HugeiconsIcon } from "@hugeicons/react";
 import type { ToolCallMessagePartComponent } from "@assistant-ui/react";
 import { stringifyToolResult } from "@/lib/strip-ansi";
 import { ToolFallback } from "./tool-fallback";
+import { UnmeasuredCollapsibleTrigger } from "@/components/ui/unmeasured-collapsible";
 
 type RecallHistoryArgs = { query?: unknown; scope?: unknown };
 type RecallSnippet = {
@@ -59,10 +60,15 @@ export const RecallHistoryToolUI: ToolCallMessagePartComponent<RecallHistoryArgs
   const fallbackText = result == null ? "" : stringifyToolResult(result);
   return (
     <ToolFallback.Root defaultOpen={false}>
-      <ToolFallback.Trigger
-        toolName={`Recalled ${snippets.length} snippets`}
-        status={status}
-      />
+      <UnmeasuredCollapsibleTrigger
+        className="aui-tool-fallback-trigger group/trigger flex w-full cursor-pointer items-center gap-2 text-sm text-trace-foreground transition-colors hover:text-foreground"
+      >
+        <span className="min-w-0 truncate font-medium">Recalled {snippets.length} snippets</span>
+        <HugeiconsIcon
+          icon={ChevronDownStandardIcon}
+          className="size-3.5 shrink-0 transition-transform duration-200 group-data-[state=closed]/trigger:-rotate-90"
+        />
+      </UnmeasuredCollapsibleTrigger>
       <ToolFallback.Content>
         {snippets.length ? snippets.map((item, index) => (
           <article key={`${item.chat_id}:${item.created_at}:${index}`} className="min-w-0 space-y-1 rounded-lg bg-muted/40 p-3">
