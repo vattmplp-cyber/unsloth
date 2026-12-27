@@ -242,9 +242,15 @@ test("an external run records whether the model reasons and can turn it off", ()
   });
   assert.equal(request.supportsReasoning, true);
   assert.equal(request.supportsReasoningOff, false);
+  const adapter = readSrc("features/chat/api/chat-adapter.ts");
   assert.match(
-    readSrc("features/chat/api/chat-adapter.ts"),
-    /supportsReasoning: runtime\.supportsReasoning,\s*supportsReasoningOff: runtime\.supportsReasoningOff,/,
+    adapter,
+    /getExternalReasoningCapabilities\(\s*researchExternalProvider\.providerType,[\s\S]*?reasoningConfig: researchExternalProvider\.reasoningConfig/,
+  );
+  assert.match(adapter, /researchExternalReasoningCaps\.supportsReasoning &&/);
+  assert.match(
+    adapter,
+    /supportsReasoning:\s*researchExternalReasoningCaps\?\.supportsReasoning/,
   );
 });
 
@@ -317,4 +323,32 @@ test("a provider without an off value sends no effort when reasoning is off", ()
       maxTokens: 4096,
     },
   );
+});
+
+test("a Custom research request honors the selected connection's xhigh effort ladder", () => {
+  const levels = ["none", "low", "medium", "high", "xhigh"] as const;
+  const request = buildResearchInferenceRequest({
+    checkpoint: "external::p1::PolyStrata/Qwen4",
+    external: {
+      providerId: "p1",
+      providerType: "custom",
+      modelId: "PolyStrata/Qwen4",
+      maxOutputTokens: null,
+      maxOutputTokensFromSavedCap: false,
+      maxOutputTokensPublished: null,
+      supportsReasoning: true,
+      supportsReasoningOff: true,
+    },
+    temperature: 0.2,
+    topP: 0.9,
+    maxTokens: 4096,
+    reasoningRequested: true,
+    reasoningStyle: "reasoning_effort",
+    reasoningEffort: "xhigh",
+    reasoningEffortLevels: levels,
+    clampReasoningEffort: (effort, allowed) =>
+      allowed.includes(effort) ? effort : "high",
+  });
+
+  assert.equal(request.reasoningEffort, "xhigh");
 });

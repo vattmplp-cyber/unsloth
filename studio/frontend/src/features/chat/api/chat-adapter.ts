@@ -5093,9 +5093,45 @@ async function deepResearchRunSettings(
       "Deep research requires a selected local model or a connection whose provider supports Unsloth tools.",
     );
   }
+  const researchExternalReasoningCaps =
+    researchExternalSelection && researchExternalProvider
+      ? getExternalReasoningCapabilities(
+          researchExternalProvider.providerType,
+          researchExternalSelection.modelId,
+          {
+            isReasoningProvider: researchExternalProvider.isReasoningModel === true,
+            baseUrl: researchExternalProvider.baseUrl ?? null,
+            apiType: researchExternalProvider.apiType,
+            reasoningConfig: researchExternalProvider.reasoningConfig,
+          },
+        )
+      : undefined;
+  // Durable research can target a different provider/model than the one loaded in the chat.
+  // Resolve its dialect and effort ladder from that selected connection, not stale local runtime caps.
+  const researchReasoningStyle =
+    researchExternalReasoningCaps === undefined
+      ? runtime.reasoningStyle
+      : researchExternalReasoningCaps.supportsReasoning
+        ? researchExternalReasoningCaps.reasoningStyle
+        : "disabled";
+  const researchReasoningEffortLevels =
+    researchExternalReasoningCaps?.supportsReasoning
+      ? researchExternalReasoningCaps.reasoningEffortLevels
+      : runtime.reasoningEffortLevels;
+  const researchReasoningEffort = researchExternalReasoningCaps?.supportsReasoning
+    ? clampReasoningEffortToLevels(
+        runtime.reasoningEffort,
+        researchReasoningEffortLevels,
+        researchExternalReasoningCaps.defaultEffort,
+      )
+    : runtime.reasoningEffort;
   const reasoningRequested =
-    runtime.reasoningAlwaysOn ||
-    (runtime.reasoningEnabled && runtime.reasoningEffort !== "none");
+    researchExternalReasoningCaps !== undefined
+      ? researchExternalReasoningCaps.supportsReasoning &&
+        (!researchExternalReasoningCaps.supportsReasoningOff ||
+          (runtime.reasoningEnabled && researchReasoningEffort !== "none"))
+      : runtime.reasoningAlwaysOn ||
+        (runtime.reasoningEnabled && runtime.reasoningEffort !== "none");
   const inferenceRequest = buildResearchInferenceRequest({
     checkpoint: pinnedCheckpoint(
       servedCheckpoint(
@@ -5124,19 +5160,25 @@ async function deepResearchRunSettings(
               researchExternalProvider.providerType,
               researchExternalSelection.modelId,
             ),
-            supportsReasoning: runtime.supportsReasoning,
-            supportsReasoningOff: runtime.supportsReasoningOff,
+            supportsReasoning:
+              researchExternalReasoningCaps?.supportsReasoning ?? runtime.supportsReasoning,
+            supportsReasoningOff:
+              researchExternalReasoningCaps?.supportsReasoningOff ?? runtime.supportsReasoningOff,
           }
         : undefined,
     temperature: params.temperature,
     topP: params.topP,
     maxTokens: params.maxTokens,
     reasoningRequested,
-    reasoningStyle: runtime.reasoningStyle,
-    reasoningEffort: runtime.reasoningEffort,
-    reasoningEffortLevels: runtime.reasoningEffortLevels,
+    reasoningStyle: researchReasoningStyle,
+    reasoningEffort: researchReasoningEffort,
+    reasoningEffortLevels: researchReasoningEffortLevels,
     clampReasoningEffort: (effort, levels) =>
-      clampReasoningEffortToLevels(effort, levels, runtime.reasoningEffortDefault),
+      clampReasoningEffortToLevels(
+        effort,
+        levels,
+        researchExternalReasoningCaps?.defaultEffort ?? runtime.reasoningEffortDefault,
+      ),
   });
   const researchProjectId = await resolveProjectId(
     threadId,

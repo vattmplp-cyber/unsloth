@@ -122,3 +122,63 @@ def test_every_round_is_fitted_again(monkeypatch):
         len(_TOOL_TAIL) - 1,
     ]
     assert [body["max_tokens"] for body in bodies] == [7, 7]
+
+def test_custom_reasoning_effort_survives_each_fitted_tool_loop_round(monkeypatch):
+    bodies: list[dict] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        bodies.append(json.loads(request.content.decode("utf-8")))
+        return httpx.Response(
+            200,
+            content = b'data: {"choices":[{"delta":{"content":"ok"}}]}\n\ndata: [DONE]\n\n',
+            headers = {"content-type": "text/event-stream"},
+        )
+
+    monkeypatch.setattr(
+        ep_mod, "_http_client", httpx.AsyncClient(transport = httpx.MockTransport(handler))
+    )
+    client = ExternalProviderClient(
+        provider_type = "custom",
+        base_url = "https://self-hosted.example/v1",
+        api_key = "",
+        reasoning_config = {
+            "enabled": True,
+            "style": "reasoning_effort",
+            "reasoning_effort_levels": ["none", "low", "medium", "high", "xhigh"],
+        },
+    )
+
+    async def no_served_engine(_model):
+        return None, None
+
+    monkeypatch.setattr(client, "served_engine", no_served_engine)
+
+    async def fitter(messages, tools = None):
+        return messages[1:], 7, None
+
+    transport = OAICompatTransport(
+        client,
+        model = "PolyStrata/Qwen4",
+        message_fitter = fitter,
+        enable_thinking = True,
+        reasoning_effort = "xhigh",
+    )
+
+    async def run():
+        for messages in (_ASSISTANT_TAIL, _TOOL_TAIL):
+            async for _ in transport.stream(
+                messages = messages,
+                tools = None,
+                tool_choice = "auto",
+                cancel_event = threading.Event(),
+            ):
+                pass
+        await client.close()
+
+    _drive(run())
+
+    assert len(bodies) == 2
+    assert [body.get("reasoning_effort") for body in bodies] == ["xhigh", "xhigh"]
+    assert all("chat_template_kwargs" not in body for body in bodies)
+    assert all("enable_thinking" not in body for body in bodies)
+
