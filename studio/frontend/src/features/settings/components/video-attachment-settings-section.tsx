@@ -1,0 +1,76 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright 2026-present the Unsloth AI Inc. team. All rights reserved. See /studio/LICENSE.AGPL-3.0
+import { useEffect, useMemo, useState } from "react";
+import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Switch } from "@/components/ui/switch";
+import { SettingsRow } from "./settings-row";
+import { SettingsSection } from "./settings-section";
+import { loadVideoAttachmentSettings, saveVideoAttachmentSettings, type VideoAttachmentSettings } from "../api/video-attachment-settings";
+
+const DEFAULTS: VideoAttachmentSettings = {
+  enabled: true, sampling_mode: "evenly_spaced", interval_sec: 2, fps: 0.5,
+  max_frames: 10, inspect_max_frames: 16, start_sec: 0, max_duration_sec: null,
+  width: 768, image_format: "jpeg", quality: 85, timestamps: true,
+  ffmpeg_path: "", audio_transcription: false,
+};
+
+export function VideoAttachmentSettingsSection() {
+  const [value, setValue] = useState<VideoAttachmentSettings>(DEFAULTS);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    let cancelled = false;
+    void loadVideoAttachmentSettings().then((v) => { if (!cancelled) setValue(v); })
+      .catch((e) => { if (!cancelled) setError(String(e instanceof Error ? e.message : e)); })
+      .finally(() => { if (!cancelled) setLoading(false); });
+    return () => { cancelled = true; };
+  }, []);
+  const update = async (patch: Partial<VideoAttachmentSettings>) => {
+    const next = {...value, ...patch};
+    setValue(next);
+    setSaving(true); setError("");
+    try { setValue(await saveVideoAttachmentSettings(next)); }
+    catch (e) { setError(String(e instanceof Error ? e.message : e)); }
+    finally { setSaving(false); }
+  };
+  const summary = useMemo(() => "~" + value.max_frames + " frames • " +
+    (value.width === "original" ? "Original" : value.width + "px") + " " +
+    value.image_format.toUpperCase() + " q" + value.quality, [value]);
+  const disabled = loading || saving;
+  return (
+    <SettingsSection title="Video attachments (Frame extraction)" description="Extract timestamped frames for custom OpenAI-compatible vision endpoints.">
+      <SettingsRow label="Enable automatic frame extraction" description="Automatically convert attached videos into image_url frames for custom Chat Completions vision endpoints.">
+        <Switch checked={value.enabled} disabled={disabled} onCheckedChange={(enabled) => void update({enabled})} />
+      </SettingsRow>
+      <SettingsRow label="Sampling mode" description="Evenly spaced covers the whole clip; interval and FPS sample at a fixed rate.">
+        <Select value={value.sampling_mode} disabled={disabled} onValueChange={(v) => void update({sampling_mode:v as VideoAttachmentSettings["sampling_mode"]})}>
+          <SelectTrigger className="w-48"><SelectValue /></SelectTrigger><SelectContent>
+            <SelectItem value="evenly_spaced">Evenly spaced</SelectItem>
+            <SelectItem value="interval">Interval (every N sec)</SelectItem>
+            <SelectItem value="fps">FPS</SelectItem>
+          </SelectContent>
+        </Select>
+      </SettingsRow>
+      {value.sampling_mode === "interval" ? <SettingsRow label="Interval (seconds)" description="Between 0.2 and 60 seconds."><Input className="w-28" type="number" min={0.2} max={60} step={0.1} value={value.interval_sec} disabled={disabled} onChange={(e) => setValue({...value,interval_sec:Number(e.target.value)})} onBlur={() => void update({interval_sec:Math.min(60,Math.max(0.2,value.interval_sec))})} /></SettingsRow> : null}
+      {value.sampling_mode === "fps" ? <SettingsRow label="Sampling FPS" description="Between 0.1 and 5 frames per second."><Input className="w-28" type="number" min={0.1} max={5} step={0.1} value={value.fps} disabled={disabled} onChange={(e) => setValue({...value,fps:Number(e.target.value)})} onBlur={() => void update({fps:Math.min(5,Math.max(0.1,value.fps))})} /></SettingsRow> : null}
+      <SettingsRow label="Max frames per automatic pass" description="Limits CPU work and request size."><Input className="w-24" type="number" min={1} max={120} value={value.max_frames} disabled={disabled} onChange={(e) => setValue({...value,max_frames:Number(e.target.value)})} onBlur={() => void update({max_frames:Math.min(120,Math.max(1,Math.round(value.max_frames))})} /></SettingsRow>
+      <SettingsRow label="Max frames per inspect_video call" description="Hard safety cap. The agent cannot request more than 16 frames per call."><Input className="w-24" type="number" min={1} max={16} value={value.inspect_max_frames} disabled={disabled} onChange={(e) => setValue({...value,inspect_max_frames:Number(e.target.value)})} onBlur={() => void update({inspect_max_frames:Math.min(16,Math.max(1,Math.round(value.inspect_max_frames))})} /></SettingsRow>
+      <SettingsRow label="Default start offset (seconds)" description="Zero starts at the beginning."><Input className="w-24" type="number" min={0} value={value.start_sec} disabled={disabled} onChange={(e) => setValue({...value,start_sec:Number(e.target.value)})} onBlur={() => void update({start_sec:Math.max(0,value.start_sec)})} /></SettingsRow>
+      <SettingsRow label="Maximum duration (seconds)" description="Blank means the full remaining video."><Input className="w-28" type="number" min={0.1} value={value.max_duration_sec ?? ""} disabled={disabled} onChange={(e) => setValue({...value,max_duration_sec:e.target.value === "" ? null : Number(e.target.value)})} onBlur={() => void update({max_duration_sec:value.max_duration_sec === null ? null : Math.max(0.1,value.max_duration_sec)})} /></SettingsRow>
+      <SettingsRow label="Frame max width" description="Maximum output width; Original preserves source dimensions.">
+        <Select value={String(value.width)} disabled={disabled} onValueChange={(v) => void update({width:v === "original" ? "original" : Number(v) as VideoAttachmentSettings["width"]})}><SelectTrigger className="w-36"><SelectValue /></SelectTrigger><SelectContent>{["384","512","768","1024","1280"].map((v)=><SelectItem key={v} value={v}>{v}px</SelectItem>)}<SelectItem value="original">Original</SelectItem></SelectContent></Select>
+      </SettingsRow>
+      <SettingsRow label="Image format" description="PNG is useful for crisp subtitle text; JPEG is smaller.">
+        <Select value={value.image_format} disabled={disabled} onValueChange={(v) => void update({image_format:v as VideoAttachmentSettings["image_format"]})}><SelectTrigger className="w-36"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="jpeg">JPEG</SelectItem><SelectItem value="png">PNG</SelectItem><SelectItem value="webp">WebP</SelectItem></SelectContent></Select>
+      </SettingsRow>
+      <SettingsRow label="Image quality" description="Applies to JPEG and WebP (50–100)."><Input className="w-24" type="number" min={50} max={100} value={value.quality} disabled={disabled} onChange={(e) => setValue({...value,quality:Number(e.target.value)})} onBlur={() => void update({quality:Math.min(100,Math.max(50,Math.round(value.quality)))})} /></SettingsRow>
+      <SettingsRow label="Include frame timestamps" description="Adds a short timestamp label before every extracted image."><Switch checked={value.timestamps} disabled={disabled} onCheckedChange={(timestamps) => void update({timestamps})} /></SettingsRow>
+      <SettingsRow label="Custom ffmpeg / ffprobe path" description="Optional executable path or directory. Blank uses PATH."><Input className="w-64" value={value.ffmpeg_path} disabled={disabled} placeholder="Auto-detect from PATH" onChange={(e) => setValue({...value,ffmpeg_path:e.target.value})} onBlur={() => void update({ffmpeg_path:value.ffmpeg_path})} /></SettingsRow>
+      <SettingsRow label="Audio transcription" description="Off by default. If faster-whisper is installed, attached audio can be transcribed; otherwise it is skipped with a note."><Switch checked={value.audio_transcription} disabled={disabled} onCheckedChange={(audio_transcription) => void update({audio_transcription})} /></SettingsRow>
+      <SettingsRow label="Preview" description={summary}><span className="text-sm text-muted-foreground">{summary}</span></SettingsRow>
+      {error ? <p role="alert" className="text-xs text-destructive">{error}</p> : null}
+    </SettingsSection>
+  );
+}

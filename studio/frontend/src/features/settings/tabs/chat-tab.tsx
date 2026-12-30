@@ -80,6 +80,7 @@ import {
 } from "../components/composer-settings";
 import { SettingsSection } from "../components/settings-section";
 import { useSettingsDialogStore } from "../stores/settings-dialog-store";
+import { VideoAttachmentSettingsSection } from "../components/video-attachment-settings-section";
 
 // Off the startup bundle: the settings chunk loads eagerly, this section only when the Chat tab opens.
 
@@ -651,6 +652,8 @@ export function ChatTab() {
         </SettingsRow>
         <GenerationStatsUpdatesRow />
       </SettingsSection>
+
+      <VideoAttachmentSettingsSection />
 
       <SettingsSection title={t("settings.general.chatDefaults")}>
         <SettingsRow

@@ -3446,6 +3446,11 @@ class ChatCompletionRequest(BaseModel):
             "models: a GGUF served by llama-server, or an MLX model whose processor reads video."
         ),
     )
+    video_attachment_id: Optional[str] = Field(
+        None,
+        max_length = 128,
+        description = "[x-unsloth] Stable id for a video file attachment, used by the chat-scoped inspect_video tool.",
+    )
     use_adapter: Optional[Union[bool, str]] = Field(
         None,
         description = (

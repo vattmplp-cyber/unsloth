@@ -637,6 +637,13 @@ const LEARNED_MEMORY_KEYWORDS =
 const UNTRANSLATED_ROWS: Partial<
   Record<SettingsTab, readonly UntranslatedRow[]>
 > = {
+  chat: [
+    {
+      label: "Video attachments (Frame extraction)",
+      keywords: "video frames ffmpeg ffprobe fps resolution quality audio whisper",
+      before: "settings.general.chatDefaults",
+    },
+  ],
   personalization: [
     {
       label: "Memory",

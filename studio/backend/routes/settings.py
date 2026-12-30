@@ -2416,6 +2416,31 @@ def update_chat_preferences(
     return _chat_preferences_response(enabled)
 
 
+@_account_settings_router.get("/video-attachments")
+def get_video_attachments_settings(
+    current_subject: str = Depends(get_current_subject),
+) -> dict:
+    from utils.video_attachment_settings import get_video_attachment_settings
+    return get_video_attachment_settings()
+
+
+@_account_settings_router.put("/video-attachments")
+def update_video_attachments_settings(
+    payload: dict[str, Any], current_subject: str = Depends(get_current_subject)
+) -> dict:
+    from utils.video_attachment_settings import set_video_attachment_settings
+    try:
+        return set_video_attachment_settings(payload)
+    except Exception as exc:
+        raise log_and_http_error(
+            exc,
+            400,
+            safe_error_detail(exc, fallback = "Could not save video attachment settings."),
+            event = "settings.update_video_attachment_settings_failed",
+            log = logger,
+        ) from exc
+
+
 @_account_settings_router.post("/chat-preferences/migrate", response_model = ChatPreferencesResponse)
 def migrate_chat_preferences(
     payload: ChatPreferencesMigrationPayload, current_subject: str = Depends(get_current_subject)
