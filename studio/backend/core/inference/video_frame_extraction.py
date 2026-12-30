@@ -25,6 +25,7 @@ from utils.video_attachment_settings import get_video_attachment_settings, norma
 logger = get_logger(__name__)
 MAX_VIDEO_BYTES = 256 * 1024 * 1024
 MAX_FRAME_COUNT = 120
+MAX_FRAME_PAYLOAD_CHARS = 128 * 1024 * 1024
 CACHE_TTL_S = 600
 FRAME_CACHE_MAX_BYTES = 128 * 1024 * 1024
 VIDEO_REGISTRY_MAX_BYTES = 512 * 1024 * 1024
@@ -151,7 +152,7 @@ def crop_filter(crop: str = "full", crop_box: dict | None = None) -> str | None:
     }
     if crop == "full":
         return None
-    if crop not in presets:
+    if not isinstance(crop, str) or crop not in presets:
         raise VideoFrameExtractionError("crop must be full, top, center or bottom.")
     return presets[crop]
 
@@ -184,7 +185,7 @@ def _run_frame(ffmpeg: str, video: Path, output: Path, timestamp: float,
         args.extend(["-quality", str(quality)])
     args.extend(["-y", str(output)])
     try:
-        done = subprocess.run(args, capture_output=True, text=True, timeout=90, check=True)
+        subprocess.run(args, capture_output=True, text=True, timeout=90, check=True)
     except (OSError, subprocess.SubprocessError) as exc:
         detail = getattr(exc, "stderr", None) or str(exc)
         raise VideoFrameExtractionError(
@@ -339,12 +340,19 @@ def extract_video_frames(video_base64: str, *, video_id: str, settings: dict | N
         vf = _filters(width, crop, crop_box)
         mime = {"jpeg": "image/jpeg", "png": "image/png", "webp": "image/webp"}[image_format]
         frames = []
+        total_frame_chars = 0
         ext = "jpg" if image_format == "jpeg" else image_format
         for index, timestamp in enumerate(times, 1):
             output = root / f"frame-{index:03d}.{ext}"
             _run_frame(ffmpeg, source, output, timestamp, vf, image_format, quality)
+            encoded_frame = base64.b64encode(output.read_bytes()).decode("ascii")
+            total_frame_chars += len(encoded_frame)
+            if total_frame_chars > MAX_FRAME_PAYLOAD_CHARS:
+                raise VideoFrameExtractionError(
+                    "Extracted frames exceed the 128 MB request budget. Reduce max frames, resolution, or choose JPEG."
+                )
             frames.append({
-                "data": base64.b64encode(output.read_bytes()).decode("ascii"),
+                "data": encoded_frame,
                 "mime_type": mime,
                 "timestamp": timestamp,
                 "label": f"[Frame {index}/{len(times)} @ {format_timestamp(timestamp)}]",

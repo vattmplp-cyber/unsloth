@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 from copy import deepcopy
+import math
 from typing import Any
 
 SETTING_KEY = "video_attachment_frame_extraction"
@@ -34,11 +35,12 @@ def normalize_video_attachment_settings(value: object) -> dict[str, Any]:
     out = deepcopy(DEFAULTS)
     if isinstance(incoming.get("enabled"), bool):
         out["enabled"] = incoming["enabled"]
-    if incoming.get("sampling_mode") in _MODES:
-        out["sampling_mode"] = incoming["sampling_mode"]
+    mode = incoming.get("sampling_mode")
+    if isinstance(mode, str) and mode in _MODES:
+        out["sampling_mode"] = mode
     for key, low, high in (("interval_sec", 0.2, 60.0), ("fps", 0.1, 5.0)):
         raw = incoming.get(key, out[key])
-        if isinstance(raw, (int, float)) and not isinstance(raw, bool):
+        if isinstance(raw, (int, float)) and not isinstance(raw, bool) and math.isfinite(float(raw)):
             out[key] = round(min(high, max(low, float(raw))), 3)
     for key, low, high in (("max_frames", 1, 120), ("inspect_max_frames", 1, 16)):
         raw = incoming.get(key, out[key])
@@ -48,12 +50,14 @@ def normalize_video_attachment_settings(value: object) -> dict[str, Any]:
         raw = incoming.get(key, out[key])
         if raw is None or raw == "":
             out[key] = None if key == "max_duration_sec" else 0.0
-        elif isinstance(raw, (int, float)) and not isinstance(raw, bool):
+        elif isinstance(raw, (int, float)) and not isinstance(raw, bool) and math.isfinite(float(raw)):
             out[key] = round(min(86400.0, max(0.0, float(raw))), 3)
-    if incoming.get("width") in _WIDTHS:
-        out["width"] = incoming["width"]
-    if incoming.get("image_format") in _FORMATS:
-        out["image_format"] = incoming["image_format"]
+    width = incoming.get("width")
+    if isinstance(width, (int, str)) and not isinstance(width, bool) and width in _WIDTHS:
+        out["width"] = width
+    image_format = incoming.get("image_format")
+    if isinstance(image_format, str) and image_format in _FORMATS:
+        out["image_format"] = image_format
     quality = incoming.get("quality")
     if isinstance(quality, int) and not isinstance(quality, bool):
         out["quality"] = min(100, max(50, quality))

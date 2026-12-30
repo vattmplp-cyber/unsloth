@@ -16,6 +16,21 @@ def test_defaults_enable_evenly_spaced_video_frames():
     assert value["inspect_max_frames"] == 16
 
 
+def test_invalid_unhashable_and_nonfinite_values_fall_back_safely():
+    value = normalize_video_attachment_settings({
+        "sampling_mode": [],
+        "width": [],
+        "image_format": [],
+        "interval_sec": float("nan"),
+        "start_sec": float("inf"),
+    })
+    assert value["sampling_mode"] == "evenly_spaced"
+    assert value["width"] == 768
+    assert value["image_format"] == "jpeg"
+    assert value["interval_sec"] == 2.0
+    assert value["start_sec"] == 0.0
+
+
 def test_values_are_clamped_and_unknown_modes_are_ignored():
     value = normalize_video_attachment_settings({
         "interval_sec": 0.01, "fps": 99, "max_frames": 999,
