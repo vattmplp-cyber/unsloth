@@ -12,6 +12,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
+import { Slider } from "@/components/ui/slider";
 import { SettingsRow } from "./settings-row";
 import { SettingsSection } from "./settings-section";
 import {
@@ -323,20 +324,25 @@ export function VideoAttachmentSettingsSection() {
         label="Image quality"
         description="Applies to JPEG and WebP (50–100)."
       >
-        <Input
-          className="w-24"
-          type="number"
-          min={50}
-          max={100}
-          value={value.quality}
-          disabled={disabled}
-          onChange={(event) =>
-            setValue({ ...value, quality: Number(event.target.value) })
-          }
-          onBlur={() =>
-            void update({ quality: Math.min(100, Math.max(50, Math.round(value.quality))) })
-          }
-        />
+        <div className="flex w-56 items-center gap-3">
+          <Slider
+            aria-label="Image quality"
+            min={50}
+            max={100}
+            step={1}
+            value={[value.quality]}
+            disabled={disabled}
+            onValueChange={(values) =>
+              setValue({ ...value, quality: values[0] ?? 85 })
+            }
+            onValueCommit={(values) =>
+              void update({
+                quality: Math.min(100, Math.max(50, Math.round(values[0] ?? value.quality))),
+              })
+            }
+          />
+          <span className="w-8 text-right text-xs tabular-nums">{value.quality}</span>
+        </div>
       </SettingsRow>
 
       <SettingsRow
