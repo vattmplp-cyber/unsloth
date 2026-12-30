@@ -7257,6 +7257,7 @@ _ALWAYS_SAFE_TOOLS = frozenset(
         "ask_user",
         "mcp_tool_search",
         "view_image",
+        "inspect_video",
         # Reads, waits for or stops only the python/terminal calls this chat already started.
         "background_task",
         # Gated in the chat tab instead, which knows what each ref on the live page is: submits,
@@ -7270,7 +7271,7 @@ _ALWAYS_SAFE_TOOLS = frozenset(
 
 def never_needs_approval(name: str) -> bool:
     """search_conversation only reads this chat's own compacted turns (#11671); ask_user only shows a question."""
-    return name in {"search_conversation", "update_memory", "recall_history", "background_task", "ask_user"}
+    return name in {"search_conversation", "update_memory", "recall_history", "background_task", "ask_user", "inspect_video"}
 
 
 def is_always_safe_tool(name: str) -> bool:
@@ -14509,6 +14510,7 @@ CREATE_SKILL_TOOL = {
 
 
 from .view_image import VIEW_IMAGE_TOOL
+from .video_frame_extraction import INSPECT_VIDEO_TOOL, run_inspect_video_tool
 
 
 ALL_TOOLS = [
@@ -14520,6 +14522,7 @@ ALL_TOOLS = [
     RENDER_HTML_TOOL,
     SEARCH_KNOWLEDGE_BASE_TOOL,
     SEARCH_CONVERSATION_TOOL,
+    INSPECT_VIDEO_TOOL,
 ]
 
 # An ordinary tool so all three tool loops behave the same; never in ALL_TOOLS. The client keys
@@ -16137,6 +16140,10 @@ def execute_tool(
     effective_timeout = (
         timeout if timeout is None or isinstance(timeout, (int, float)) else _EXEC_TIMEOUT
     )
+    if name == "inspect_video":
+        return _fit_result_to_room(
+            run_inspect_video_tool(arguments, thread_id = thread_id or session_id), name
+        )
     if is_browser_tool(name):
         result = execute_browser_tool(
             name,

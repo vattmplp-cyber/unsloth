@@ -2188,6 +2188,7 @@ async def _stream_with_studio_tools(
         noop_messages: list[dict[str, Any]] = []
         # Per result, so the per-result image quota is not spent on the first call of a batch.
         turn_mcp_images: list[list[dict[str, Any]]] = []
+        turn_video_messages: list[dict[str, Any]] = []
         turn_executed_real_tool = False
 
         started_fetches.clear()
@@ -2598,6 +2599,16 @@ async def _stream_with_studio_tools(
                 await _drain_step_task(step_task, cancel_event)
                 tool_stream.close()
 
+            if name == "inspect_video" and isinstance(result, str):
+                from core.inference.video_frame_extraction import _TOOL_FRAME_SENTINEL, take_inspect_video_frames
+                if _TOOL_FRAME_SENTINEL in result:
+                    result, _, frame_token = result.rpartition(_TOOL_FRAME_SENTINEL)
+                    frame_payload = take_inspect_video_frames(frame_token.strip())
+                    if frame_payload and run.supports_vision:
+                        from core.inference.video_frame_tool_handoff import inspect_video_user_message
+                        turn_video_messages.append(inspect_video_user_message(frame_payload))
+                    result = result.strip()
+
             completion = controller.record_result(decision, result)
             # Counted even on failure, since a failed call may have had side effects; counted per call.
             if not unlimited:
@@ -2648,6 +2659,9 @@ async def _stream_with_studio_tools(
             conversation,
             "\n\n".join(dict.fromkeys(message["content"] for message in noop_messages)),
         )
+        if turn_video_messages and run.supports_vision:
+            # Tool results stay text-only; image_url parts are carried in a subsequent user turn.
+            conversation.extend(turn_video_messages)
         if turn_mcp_images and run.supports_vision:
             # With several results "the tool call above" is ambiguous, so the block says so.
             from core.inference.mcp_images import DETACHED_IMAGE_TURN_TEXT

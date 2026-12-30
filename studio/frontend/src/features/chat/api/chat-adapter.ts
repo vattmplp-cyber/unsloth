@@ -2342,6 +2342,25 @@ function previousVideoTurn(messages: RunMessages) {
   return undefined;
 }
 
+export function findLatestUserVideoAttachmentId(messages: RunMessages): string | undefined {
+  messages = messages.map(modelVisibleMessage);
+  for (let i = messages.length - 1; i >= 0; i -= 1) {
+    const message = messages[i];
+    if (!message || message.role !== "user") continue;
+    if ("attachments" in message) {
+      for (const attachment of message.attachments ?? []) {
+        const hasVideo = (attachment.content ?? []).some((part) =>
+          part.type === "file" && /^video\//i.test((part as { mimeType?: string }).mimeType ?? ""),
+        );
+        const id = (attachment as { id?: unknown }).id;
+        if (hasVideo) return typeof id === "string" && id ? id : message.id;
+      }
+    }
+    return undefined;
+  }
+  return undefined;
+}
+
 export function hasUncountableChatVideo(messages: RunMessages): boolean {
   if (findLatestUserVideoBase64(messages)) return true;
   const state = useChatRuntimeStore.getState();
@@ -6494,6 +6513,7 @@ export function createOpenAIStreamAdapter(
       const currentTurnMessages = [generationUserMessage] as unknown as Parameters<
         typeof findLatestUserImageBase64
       >[0];
+      const videoAttachmentId = findLatestUserVideoAttachmentId(currentTurnMessages);
       const [mcpImage, ...extraToolImages] = toolOnlyImages(
         generationUserMessage,
       );
@@ -7910,6 +7930,7 @@ export function createOpenAIStreamAdapter(
               stream: true,
               stream_options: { include_usage: true },
               video_base64: findLatestUserVideoBase64(currentTurnMessages),
+              video_attachment_id: videoAttachmentId,
               // Never forwarded upstream; the trailing assistant turn is what requests continuation.
               ...(continuation ? { continue_final_message: true } : {}),
               // Reasoning-class models (OpenAI gpt-5.x / o3) reject temperature and top_p; forward only when supported.
@@ -7959,6 +7980,11 @@ export function createOpenAIStreamAdapter(
                         ? ["search_knowledge_base"]
                         : []),
                       ...(toolsEnabled ? ["web_search"] : []),
+                      ...(toolsEnabled && videoBase64 &&
+                      externalProvider?.providerType === "custom" &&
+                      externalProvider?.apiType !== "responses" &&
+                      providerModelSupportsVision(externalProvider.providerType, externalSelection?.modelId) !== false
+                        ? ["inspect_video"] : []),
                       ...skillTools,
                       ...studioLocalCodeTools,
                       ...browserTools,

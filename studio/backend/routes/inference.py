@@ -32665,6 +32665,22 @@ async def _external_video_url(clip: str) -> str:
     return clip if clip[:5].lower() == "data:" else f"data:video/mp4;base64,{bare}"
 
 
+def _append_external_video_frame_parts(messages: list[dict], parts: list[dict]) -> None:
+    """Append extracted image_url frames to the user turn; never place images in role=tool."""
+    for message in reversed(messages):
+        if message.get("role") != "user":
+            continue
+        content = message.get("content")
+        if isinstance(content, str):
+            content = [{"type": "text", "text": content}] if content else []
+        elif not isinstance(content, list):
+            content = []
+        content.extend(parts)
+        message["content"] = content
+        return
+    raise HTTPException(status_code = 400, detail = "The attached video has no user message to receive its frames.")
+
+
 async def _forward_external_video(messages: list[dict], legacy_clip: Optional[str]) -> None:
     if legacy_clip:
         for msg in reversed(messages):
@@ -35738,7 +35754,62 @@ async def _proxy_to_external_provider(
         preserve_thinking = payload.preserve_thinking,
     )
     if _request_has_video(payload):
-        await _forward_external_video(chat_messages, payload.video_base64)
+        if provider_type == "custom" and api_type == "chat_completions" and payload.video_base64:
+            from core.inference.video_frame_extraction import (
+                VideoFrameExtractionError,
+                automatic_video_message_parts,
+                probe_video_attachment,
+                register_video_attachment,
+            )
+            from utils.video_attachment_settings import get_video_attachment_settings
+
+            if not _supports_vision:
+                raise HTTPException(
+                    status_code = 400,
+                    detail = "This custom connection is not configured as a vision endpoint, so it cannot receive extracted video frames.",
+                )
+            video_id = payload.video_attachment_id or f"video-{uuid.uuid4().hex}"
+            video_settings = await asyncio.to_thread(get_video_attachment_settings)
+            try:
+                await asyncio.to_thread(
+                    register_video_attachment, payload.thread_id, video_id, payload.video_base64
+                )
+                if video_settings["enabled"]:
+                    frame_parts, _video_note = await asyncio.to_thread(
+                        automatic_video_message_parts,
+                        payload.video_base64,
+                        video_id,
+                        video_settings,
+                    )
+                    _append_external_video_frame_parts(chat_messages, frame_parts)
+                else:
+                    can_inspect = (
+                        studio_tool_loop
+                        and payload.enable_tools is True
+                        and "inspect_video" in (payload.enabled_tools or [])
+                    )
+                    if not can_inspect:
+                        raise HTTPException(
+                            status_code = 400,
+                            detail = "Automatic video frame extraction is disabled. Enable it in Settings → Chat, or enable Tools to use inspect_video.",
+                        )
+                    meta = await asyncio.to_thread(
+                        probe_video_attachment,
+                        payload.video_base64,
+                        video_id,
+                        video_settings.get("ffmpeg_path", ""),
+                    )
+                    note = (
+                        f"[Attached video: id={video_id}, duration={meta['duration']:.2f}s, "
+                        f"{meta['width']}x{meta['height']}, audio={'yes' if meta['has_audio'] else 'no'}. "
+                        "Automatic frame extraction is off. Use inspect_video to request frames.]"
+                    )
+                    _append_external_video_frame_parts(chat_messages, [{"type": "text", "text": note}])
+            except VideoFrameExtractionError as exc:
+                raise HTTPException(status_code = 400, detail = str(exc)) from None
+        else:
+            # Native, remote and non-custom providers retain their existing raw-video handling.
+            await _forward_external_video(chat_messages, payload.video_base64)
     monitor_id = None
     if not getattr(request.state, "skip_api_monitor", False):
         monitor_id = api_monitor.start(

@@ -710,6 +710,7 @@ export interface OpenAIChatCompletionsRequest {
   audio_base64?: string;
   extra_audio_base64?: string[];
   video_base64?: string;
+  video_attachment_id?: string;
   use_adapter?: boolean | string | null;
   enable_thinking?: boolean | null;
   /** OpenAI-compatible Custom endpoints may define provider-specific effort values. */
