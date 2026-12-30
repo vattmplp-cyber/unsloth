@@ -399,6 +399,9 @@ def run_inspect_video_tool(arguments: dict, *, thread_id: str | None) -> str:
         requested = int(args.get("max_frames", prefs["inspect_max_frames"]))
     except (TypeError, ValueError):
         requested = prefs["inspect_max_frames"]
+    default_width = prefs["width"]
+    if default_width not in {512, 768, 1024, 1280, "original"}:
+        default_width = 768
     overrides = {
         "mode": args.get("mode", prefs["sampling_mode"]),
         "interval_sec": args.get("interval_sec", prefs["interval_sec"]),
@@ -407,8 +410,8 @@ def run_inspect_video_tool(arguments: dict, *, thread_id: str | None) -> str:
         "_inspect": True,
         "start_sec": args.get("start_sec", prefs["start_sec"]),
         "end_sec": args.get("end_sec"),
-        "width": args.get("width", prefs["width"]),
-        "format": args.get("format", prefs["image_format"]),
+        "width": args.get("width", default_width),
+        "format": args.get("format", "jpeg"),
         "quality": prefs["quality"],
         "crop": args.get("crop", "full"),
     }
