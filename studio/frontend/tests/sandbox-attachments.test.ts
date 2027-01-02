@@ -21,6 +21,7 @@ const originals = loadWithStubs<typeof import("../src/features/chat/attachment-o
     "./api/chat-api": {
       uploadChatAttachmentOriginal: async (file: File) => {
         uploads.push(file.name);
+        if (file.name === "fail.mp4") throw new Error("storage unavailable");
         return { sha256: SHA, sizeBytes: 3 };
       },
     },
@@ -206,6 +207,21 @@ test("a temporary video is staged only when the live turn needs Python", async (
     sha256: SHA,
     sizeBytes: 3,
   });
+});
+
+test("a failed video sandbox upload stops the send instead of silently omitting the file", async () => {
+  const file = new File(["mp4"], "fail.mp4", { type: "video/mp4" });
+  const pending = { id: "fail-video", type: "file", name: file.name, file } as never;
+  const complete = {
+    id: "fail-video",
+    type: "file",
+    name: file.name,
+    content: [{ type: "file", filename: file.name, data: "bXA0", mimeType: "video/mp4" }],
+  } as never;
+  await assert.rejects(
+    () => withAttachmentOriginal(pending, complete, false, 0, true),
+    /Could not stage fail.mp4 for the Python tool/,
+  );
 });
 
 test("a queued text file is uploaded before the python sandbox request", async () => {
