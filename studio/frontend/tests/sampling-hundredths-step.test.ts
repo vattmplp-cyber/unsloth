@@ -13,6 +13,7 @@ const INPUT = "features/model-picker/components/numeric-value-input.tsx";
 
 const SLIDERS = {
   "Top P": "runSettings.sampling.topP",
+  "Min P": "runSettings.sampling.minP",
   "Repetition Penalty": "runSettings.sampling.repetitionPenalty",
   "Presence Penalty": "runSettings.sampling.presencePenalty",
 };
@@ -30,6 +31,21 @@ for (const [label, key] of Object.entries(SLIDERS)) {
     assert.match(sliderBlock(key), /step=\{0\.01\}/);
   });
 }
+
+test("Min P and Repetition Penalty use the requested bounded ranges", () => {
+  assert.match(sliderBlock("runSettings.sampling.minP"), /max=\{0\.2\}/);
+  assert.match(sliderBlock("runSettings.sampling.repetitionPenalty"), /max=\{1\.3\}/);
+});
+
+test("Frequency Penalty is an optional 0.05-step control", () => {
+  const source = readSrc(SHEET);
+  const at = source.indexOf('label="Frequency Penalty"');
+  assert.ok(at > 0, "Frequency Penalty slider not found");
+  const block = source.slice(at, source.indexOf("/>", at));
+  assert.match(block, /min=\{0\}/);
+  assert.match(block, /max=\{2\}/);
+  assert.match(block, /step=\{0\.05\}/);
+});
 
 function loadSnapToStep() {
   const source = readSrc(INPUT);
