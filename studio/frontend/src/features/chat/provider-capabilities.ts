@@ -33,6 +33,7 @@ export interface ProviderCapabilities {
   minP: boolean;
   repetitionPenalty: boolean;
   presencePenalty: boolean;
+  frequencyPenalty?: boolean;
 }
 
 export type ExternalReasoningCapabilities = {
@@ -725,12 +726,14 @@ const OPENAI_COMPAT_BASE: ProviderCapabilities = {
   minP: false,
   repetitionPenalty: false,
   presencePenalty: true,
+  frequencyPenalty: true,
 };
 
 const CUSTOM_RESPONSES_CAPABILITIES: ProviderCapabilities = {
   ...OPENAI_COMPAT_BASE,
   // The Responses translator drops presence_penalty.
   presencePenalty: false,
+  frequencyPenalty: false,
 };
 
 const ALL_SUPPORTED: ProviderCapabilities = {
@@ -740,6 +743,7 @@ const ALL_SUPPORTED: ProviderCapabilities = {
   minP: true,
   repetitionPenalty: true,
   presencePenalty: true,
+  frequencyPenalty: true,
 };
 
 const PROVIDER_CAPABILITIES: Record<string, ProviderCapabilities> = {
@@ -822,8 +826,9 @@ const PROVIDER_CAPABILITIES: Record<string, ProviderCapabilities> = {
   huggingface: OPENAI_COMPAT_BASE,
   // OpenRouter silently drops unsupported params, so surface every knob.
   openrouter: ALL_SUPPORTED,
-  // OpenAI-shaped gateways 400 on unrecognized fields.
-  custom: OPENAI_COMPAT_BASE,
+  // User-selected custom Chat Completions endpoints may support llama.cpp/vLLM extensions.
+  // Extension fields are sent only when active; Responses stays conservative above.
+  custom: ALL_SUPPORTED,
   vllm: ALL_SUPPORTED,
   // Ollama /v1 silently drops top_k / min_p / repeat_penalty.
   ollama: OPENAI_COMPAT_BASE,
