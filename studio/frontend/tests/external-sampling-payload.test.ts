@@ -106,7 +106,7 @@ test("vLLM server default omits Min P while retaining other sampling fields", ()
   const { min_p, ...other } = custom;
   assert.equal(min_p, PARAMS.minP);
   assert.deepEqual(server, other);
-  assert.equal(bodyFor("vllm", { ...PARAMS, minP: 0 }).min_p, 0);
+  assert.ok(!("min_p" in bodyFor("vllm", { ...PARAMS, minP: 0 })));
 });
 
 for (const providerType of ["vllm", "openrouter", "llama_cpp"]) {
