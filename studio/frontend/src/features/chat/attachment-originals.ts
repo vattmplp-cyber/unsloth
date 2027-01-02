@@ -46,18 +46,35 @@ export async function withAttachmentOriginal(
   epoch: number,
   forPythonTool: boolean,
 ): Promise<CompleteAttachment> {
-  // Other documents are uploaded only for the python tool's sandbox.
+  // Other documents are uploaded only for the python tool's sandbox. Video stays a
+  // generic "file" attachment, so explicitly stage it too when local Python is enabled.
+  const contentType = (complete as CompleteAttachment & { contentType?: string }).contentType;
+  const isVideoForPython =
+    complete.type === "file" &&
+    forPythonTool &&
+    (/^video\\//i.test(pending.file.type) || /^video\\//i.test(contentType ?? ""));
   const upload =
     complete.type === "document" && !attachmentOriginal(complete)
       ? (originalUpload(pending.file) ?? (forPythonTool ? pending.file : null))
-      : null;
+      : isVideoForPython && !attachmentOriginal(complete)
+        ? pending.file
+        : null;
   if (!upload) return complete;
-  // A temporary chat keeps its files in memory, python tool or not: it promises nothing is saved.
-  if (temporary) return { ...complete, file: pending.file } as CompleteAttachment;
+  // Incognito documents remain memory-only. A video needed by local Python is the exception:
+  // the unreferenced original is swept after an hour, but must be staged for this live request.
+  if (temporary && !isVideoForPython) {
+    return { ...complete, file: pending.file } as CompleteAttachment;
+  }
   try {
     const original: ChatAttachmentOriginal = await uploadChatAttachmentOriginal(upload, epoch);
     return { ...complete, original } as CompleteAttachment;
-  } catch {
+  } catch (error) {
+    if (isVideoForPython) {
+      throw new Error(
+        `Could not stage ${complete.name || "the video"} for the Python tool. The send was stopped rather than silently omitting the sandbox copy.`,
+        { cause: error },
+      );
+    }
     return complete;
   }
 }
