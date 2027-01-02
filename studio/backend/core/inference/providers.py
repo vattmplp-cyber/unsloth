@@ -495,8 +495,7 @@ PROVIDER_REGISTRY: dict[str, dict[str, Any]] = {
             "User-supplied OpenAI-compatible server. Routed to "
             "/v1/chat/completions; /models is optional."
         ),
-        # A strict gateway 400s on unknown keys; a base_url says nothing about what serves it.
-        "body_omit": ("top_k", "min_p", "repetition_penalty"),
+        # Custom endpoints receive advanced sampling only when a client sends non-default values.
         # Surfaced by the frontend's generic Custom option, not the dropdown.
         "hidden": True,
     },
