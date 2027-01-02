@@ -6686,8 +6686,9 @@ def _build_tool_action_nudge(
         if isinstance(tool, dict) and (tool.get("function") or {}).get("name") == "update_memory"
     ):
         memory_tip = (
-            "Some saved facts did not fit. Use update_memory with scope and lookup to read a "
-            "missing fact if needed. Only change durable facts the user states, corrects or forgets."
+            "Use update_memory with scope and lookup to search saved facts in natural language "
+            "before creating a duplicate or changing an existing fact. Use scope, key and value "
+            "for an immediate save, correction or forget."
         )
     if not (has_web or has_code or has_artifact or has_research or has_skills):
         return " ".join(tip for tip in (memory_tip, ask_tip) if tip)
