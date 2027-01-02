@@ -31,6 +31,13 @@ const params = {
   presencePenalty: 0.2,
 };
 
+test("the chat defaults leave optional advanced samplers disabled", () => {
+  assert.equal(DEFAULT_INFERENCE_PARAMS.topK, 0);
+  assert.equal(DEFAULT_INFERENCE_PARAMS.minP, 0);
+  assert.equal(DEFAULT_INFERENCE_PARAMS.repetitionPenalty, 1);
+  assert.equal(DEFAULT_INFERENCE_PARAMS.frequencyPenalty, 0);
+});
+
 test("Save stores Min P only when it is set by hand", () => {
   assert.equal("minP" in samplingPayload(params), false);
   assert.equal(samplingPayload({ ...params, minPMode: "custom" }).minP, 0.05);
