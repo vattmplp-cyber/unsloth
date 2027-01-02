@@ -535,6 +535,8 @@ export function ChatSettingsPanel({
     !isExternalModel || Boolean(providerCapabilities?.repetitionPenalty);
   const showPresencePenalty =
     !isExternalModel || Boolean(providerCapabilities?.presencePenalty);
+  const showFrequencyPenalty =
+    !isExternalModel || Boolean(providerCapabilities?.frequencyPenalty);
   const isCompact = useIsCompact();
   const uiSpaceScale = useUiSpaceScale();
   const activeGgufVariant = useChatRuntimeStore((s) => s.activeGgufVariant);
@@ -1656,7 +1658,7 @@ export function ChatSettingsPanel({
                     isVllm && effectiveMinPMode(params) === "server-default"
                   }
                   min={0}
-                  max={1}
+                  max={0.2}
                   step={0.01}
                   onChange={set("minP")}
                   info={t("runSettings.sampling.minPInfo")}
@@ -1668,7 +1670,7 @@ export function ChatSettingsPanel({
                 label={t("runSettings.sampling.repetitionPenalty")}
                 value={params.repetitionPenalty}
                 min={1}
-                max={2}
+                max={1.3}
                 step={0.01}
                 onChange={set("repetitionPenalty")}
                 format={(v) => (v === 1 ? t("runSettings.off") : undefined)}
@@ -1687,8 +1689,20 @@ export function ChatSettingsPanel({
                 info={t("runSettings.sampling.presencePenaltyInfo")}
               />
             ) : null}
+            {showFrequencyPenalty ? (
+              <ParamSlider
+                label="Frequency Penalty"
+                value={params.frequencyPenalty}
+                min={0}
+                max={2}
+                step={0.05}
+                onChange={set("frequencyPenalty")}
+                format={(v) => (v === 0 ? t("runSettings.off") : undefined)}
+                info="Penalizes each token occurrence. Higher values reduce frequent words; 0 = off."
+              />
+            ) : null}
             {externalProviderType !== "github_copilot" &&
-            externalProviderType !== "claude_agent" ? (
+            externalProviderType !== "claude_agent" ?
               <ParamSlider
                 label={t("runSettings.sampling.maxTokens")}
                 value={params.maxTokens}
