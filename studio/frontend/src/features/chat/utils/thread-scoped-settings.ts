@@ -78,6 +78,7 @@ export interface ThreadScopedSettings
   minP?: number;
   minPMode?: MinPMode;
   repetitionPenalty?: number;
+  frequencyPenalty?: number;
   presencePenalty?: number;
   /** null is the cleared pin, and is the only thread-scoped value that is not undefined. */
   seed?: number | null;
@@ -93,6 +94,7 @@ export const THREAD_SCOPED_PARAM_KEYS = [
   "minP",
   "minPMode",
   "repetitionPenalty",
+  "frequencyPenalty",
   "presencePenalty",
   "seed",
   "systemPrompt",
