@@ -31,10 +31,11 @@ a an and are as at be been but by can could did do does for from had has have ho
 i in into is it its me my of on or our please should so that the their them there
 these they this those to us was we were what when where which who why will with
 would you your
-а або але без був була були було бути в вам вас ваш ваша ваше ваші ви він вона
-вони воно все всі вся де до для його її їх з за зі із й і та той така таке такі
-те це цього цій чи щоб я ми мені мене мій моя моє мої наш наша наше наші над під
-у на по про при від як яка яке які
+а або але без був була були було бути буде будуть є в вам вас ваш ваша ваше ваші
+ви він вона вони воно все всі вся де коли чому що скільки який яка яке які до для
+його її їх з за зі із й і та той така таке такі те це цей ця цього цій цим цими чи
+щоб я ми мені мене мій моя моє мої наш наша наше наші над під тут там тоді вже ще
+саме у на по про при від як яка яке які
 """.split())
 
 
@@ -57,7 +58,7 @@ def term_forms(word: str) -> frozenset[str]:
         for suffix in _UKRAINIAN_SUFFIXES:
             if word.endswith(suffix):
                 stem = word[:-len(suffix)]
-                if len(stem) >= 3:
+                if len(stem) >= 2:
                     forms.add(stem)
                 break
     return frozenset(forms)
