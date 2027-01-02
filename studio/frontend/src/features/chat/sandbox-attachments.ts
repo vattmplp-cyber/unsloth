@@ -55,11 +55,11 @@ function hasInlineText(content: readonly unknown[]): boolean {
 function isVideoAttachment(attachment: unknown): boolean {
   const candidate = attachment as Attachment | null;
   if (!candidate) return false;
-  if (/^video\\//i.test(candidate.contentType ?? "")) return true;
+  if (/^video\//i.test(candidate.contentType ?? "")) return true;
   return (candidate.content ?? []).some((part) => {
     if (!part || typeof part !== "object") return false;
     const mimeType = (part as { mimeType?: unknown }).mimeType;
-    return typeof mimeType === "string" && /^video\\//i.test(mimeType);
+    return typeof mimeType === "string" && /^video\//i.test(mimeType);
   });
 }
 
