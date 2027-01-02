@@ -220,8 +220,8 @@ def test_omitted_memory_lookup(db):
     memory.update(None, "release_codename", "NEW", 3)
     assert memory.execute(args, "chat").startswith("Error:")
     memory.apply_to_request(payload, 8192)
-    assert "lookup" not in memory.offer("chat")[0]["function"]["parameters"]["properties"]
-    assert memory.execute(args, "chat").startswith("Error:")
+    assert "lookup" in memory.offer("chat")[0]["function"]["parameters"]["properties"]
+    assert "RAVEN" in memory.execute(args, "chat")
 
 
 def test_lookup_tracks_live_memory_permissions(db):
@@ -1024,8 +1024,9 @@ def test_memory_lookup_matches_ukrainian_apostrophes_and_word_forms(db):
         "Пам'ять містить налаштування та рішення цього проєкту.",
         0,
     )
-    memory.context("chat", 16)
-    memory.offer("chat")
+    memory.context("chat", 16384)
+    assert memory.context("chat", 16384)["omitted"] == 0
+    assert "lookup" in memory.offer("chat")[0]["function"]["parameters"]["properties"]
     result = memory.execute(
         {"scope": "personal", "lookup": "пам’яті налаштувань проєкту"},
         "chat",
