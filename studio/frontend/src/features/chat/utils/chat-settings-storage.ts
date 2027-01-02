@@ -55,6 +55,7 @@ const NUMERIC_INFERENCE_FIELDS = [
   "topK",
   "minP",
   "repetitionPenalty",
+  "frequencyPenalty",
   "presencePenalty",
   "maxSeqLength",
   "maxTokens",
