@@ -105,6 +105,7 @@ export default function SamplingFooter({
         minP: snapshot.minP,
         minPMode: snapshot.minPMode,
         repetitionPenalty: snapshot.repetitionPenalty,
+        frequencyPenalty: snapshot.frequencyPenalty,
         presencePenalty: snapshot.presencePenalty,
       };
       // Writing the memory also sets the live sliders: skip it if one moved during the save.
