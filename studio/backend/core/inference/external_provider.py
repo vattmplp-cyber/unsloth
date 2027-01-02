@@ -2240,6 +2240,7 @@ class ExternalProviderClient:
         top_k: Optional[int] = None,
         min_p: Optional[float] = None,
         repetition_penalty: Optional[float] = None,
+        frequency_penalty: Optional[float] = None,
         enable_thinking: Optional[bool] = None,
         reasoning_effort: Optional[str] = None,
         enabled_tools: Optional[list[str]] = None,
@@ -2472,6 +2473,8 @@ class ExternalProviderClient:
             body[_REPETITION_PENALTY_BODY_KEY.get(served_kind, "repetition_penalty")] = (
                 repetition_penalty
             )
+        if frequency_penalty is not None and frequency_penalty > 0:
+            body["frequency_penalty"] = frequency_penalty
 
         # Drop registry-unusable fields so fixed-default models (Kimi k2.6) don't 400 on pydantic defaults.
         for field in provider_info.get("body_omit", ()):
