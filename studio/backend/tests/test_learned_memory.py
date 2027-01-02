@@ -221,7 +221,8 @@ def test_omitted_memory_lookup(db):
     assert memory.execute(args, "chat").startswith("Error:")
     memory.apply_to_request(payload, 8192)
     assert "lookup" in memory.offer("chat")[0]["function"]["parameters"]["properties"]
-    assert "RAVEN" in memory.execute(args, "chat")
+    refreshed = memory.execute(args, "chat")
+    assert "NEW" in refreshed and "RAVEN" not in refreshed
 
 
 def test_lookup_tracks_live_memory_permissions(db):
