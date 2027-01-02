@@ -8040,7 +8040,10 @@ export const he = {
       repetitionPenalty: "קנס חזרה",
       repetitionPenaltyInfo:
         "מפחית את המשקל של טוקנים שכבר הופיעו, וכך מצמצם חזרות. 1.0 = כבוי; ערכים גבוהים יותר מענישים בחוזקה רבה יותר.",
-      presencePenalty: "קנס נוכחות",
+            frequencyPenalty: "Frequency Penalty",
+      frequencyPenaltyInfo:
+        "Penalizes each token occurrence. Higher values reduce frequent words; 0 = off.",
+presencePenalty: "קנס נוכחות",
       presencePenaltyInfo:
         "מעניש כל טוקן שכבר הופיע לפחות פעם אחת, וכך מעודד את המודל להעלות נושאים חדשים. 0 = כבוי.",
       maxTokens: "מספר טוקנים מרבי",

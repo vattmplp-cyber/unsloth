@@ -8336,7 +8336,10 @@ export const fa = {
       repetitionPenalty: "جریمهٔ تکرار",
       repetitionPenaltyInfo:
         "وزن توکن‌هایی را که قبلاً آمده‌اند کم می‌کند و تکرار را کاهش می‌دهد. 1.0 = خاموش؛ مقدارهای بیشتر جریمهٔ سنگین‌تری اعمال می‌کنند.",
-      presencePenalty: "جریمهٔ حضور",
+            frequencyPenalty: "Frequency Penalty",
+      frequencyPenaltyInfo:
+        "Penalizes each token occurrence. Higher values reduce frequent words; 0 = off.",
+presencePenalty: "جریمهٔ حضور",
       presencePenaltyInfo:
         "هر توکنی را که دست‌کم یک بار آمده باشد جریمه می‌کند و مدل را به طرح موضوع‌های تازه تشویق می‌کند. 0 = خاموش.",
       maxTokens: "حداکثر توکن",

@@ -8073,7 +8073,10 @@ export const th = {
       repetitionPenalty: "ค่าปรับการซ้ำ",
       repetitionPenaltyInfo:
         "ลดน้ำหนักของโทเค็นที่ปรากฏไปแล้วเพื่อลดการซ้ำ 1.0 = ปิด ค่ายิ่งสูงยิ่งปรับหนักขึ้น",
-      presencePenalty: "ค่าปรับการปรากฏ",
+            frequencyPenalty: "Frequency Penalty",
+      frequencyPenaltyInfo:
+        "Penalizes each token occurrence. Higher values reduce frequent words; 0 = off.",
+presencePenalty: "ค่าปรับการปรากฏ",
       presencePenaltyInfo:
         "ปรับโทเค็นใดก็ตามที่ปรากฏไปแล้วอย่างน้อยหนึ่งครั้ง เพื่อกระตุ้นให้โมเดลนำเสนอหัวข้อใหม่ 0 = ปิด",
       maxTokens: "โทเค็นสูงสุด",

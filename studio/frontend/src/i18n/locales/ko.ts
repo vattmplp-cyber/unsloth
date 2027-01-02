@@ -7913,7 +7913,10 @@ export const ko = {
       minPInfo: "확률이 최상위 토큰 확률의 이 비율보다 낮은 토큰을 제외해 가능성이 낮은 후보를 걸러냅니다.",
       repetitionPenalty: "반복 페널티",
       repetitionPenaltyInfo: "이미 나온 토큰의 가중치를 낮춰 반복을 줄입니다. 1.0 = 끄기. 값이 높을수록 페널티가 강해집니다.",
-      presencePenalty: "존재 페널티",
+            frequencyPenalty: "Frequency Penalty",
+      frequencyPenaltyInfo:
+        "Penalizes each token occurrence. Higher values reduce frequent words; 0 = off.",
+presencePenalty: "존재 페널티",
       presencePenaltyInfo: "한 번이라도 나온 토큰에 페널티를 주어 모델이 새로운 주제를 꺼내도록 유도합니다. 0 = 끄기.",
       maxTokens: "최대 토큰 수",
       maxTokensInfo: "응답당 생성할 최대 토큰 수입니다. 이 한도에 도달하거나 모델이 시퀀스 종료 토큰을 출력하면 생성이 멈춥니다.",

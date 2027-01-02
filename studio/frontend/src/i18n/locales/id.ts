@@ -8370,7 +8370,10 @@ export const id = {
       repetitionPenalty: "Penalti Pengulangan",
       repetitionPenaltyInfo:
         "Menurunkan bobot token yang sudah muncul sehingga mengurangi pengulangan. 1.0 = nonaktif; nilai lebih tinggi memberi penalti lebih kuat.",
-      presencePenalty: "Penalti Kehadiran",
+            frequencyPenalty: "Frequency Penalty",
+      frequencyPenaltyInfo:
+        "Penalizes each token occurrence. Higher values reduce frequent words; 0 = off.",
+presencePenalty: "Penalti Kehadiran",
       presencePenaltyInfo:
         "Memberi penalti pada token apa pun yang sudah muncul setidaknya sekali, sehingga mendorong model memunculkan topik baru. 0 = nonaktif.",
       maxTokens: "Token Maks",

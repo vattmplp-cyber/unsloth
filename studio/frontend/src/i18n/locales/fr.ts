@@ -8067,7 +8067,10 @@ export const fr = {
       repetitionPenalty: "Pénalité de répétition",
       repetitionPenaltyInfo:
         "Réduit le poids des tokens déjà apparus pour limiter les répétitions. 1,0 = désactivé ; des valeurs plus élevées pénalisent davantage.",
-      presencePenalty: "Pénalité de présence",
+            frequencyPenalty: "Frequency Penalty",
+      frequencyPenaltyInfo:
+        "Penalizes each token occurrence. Higher values reduce frequent words; 0 = off.",
+presencePenalty: "Pénalité de présence",
       presencePenaltyInfo:
         "Pénalise tout token déjà apparu au moins une fois, ce qui incite le modèle à aborder de nouveaux sujets. 0 = désactivé.",
       maxTokens: "Tokens max",

@@ -8365,7 +8365,10 @@ export const vi = {
       repetitionPenalty: "Phạt lặp lại",
       repetitionPenaltyInfo:
         "Giảm trọng số của các token đã xuất hiện để hạn chế lặp lại. 1.0 = tắt; giá trị càng cao thì phạt càng mạnh.",
-      presencePenalty: "Phạt hiện diện",
+            frequencyPenalty: "Frequency Penalty",
+      frequencyPenaltyInfo:
+        "Penalizes each token occurrence. Higher values reduce frequent words; 0 = off.",
+presencePenalty: "Phạt hiện diện",
       presencePenaltyInfo:
         "Phạt mọi token đã xuất hiện ít nhất một lần, khuyến khích mô hình đưa ra chủ đề mới. 0 = tắt.",
       maxTokens: "Số token tối đa",

@@ -7971,7 +7971,10 @@ export const hi = {
       repetitionPenalty: "रिपिटिशन पेनल्टी",
       repetitionPenaltyInfo:
         "पहले आ चुके टोकन का वज़न घटाकर दोहराव कम करता है। 1.0 = बंद; ज़्यादा मान ज़्यादा सख़्त पेनल्टी लगाते हैं।",
-      presencePenalty: "प्रेज़ेंस पेनल्टी",
+            frequencyPenalty: "Frequency Penalty",
+      frequencyPenaltyInfo:
+        "Penalizes each token occurrence. Higher values reduce frequent words; 0 = off.",
+presencePenalty: "प्रेज़ेंस पेनल्टी",
       presencePenaltyInfo:
         "कम से कम एक बार आ चुके हर टोकन पर पेनल्टी लगाता है, जिससे मॉडल नए विषय लाने को प्रेरित होता है। 0 = बंद।",
       maxTokens: "अधिकतम टोकन",

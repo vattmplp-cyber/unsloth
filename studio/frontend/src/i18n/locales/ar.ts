@@ -7953,7 +7953,10 @@ export const ar = {
       repetitionPenalty: "عقوبة التكرار",
       repetitionPenaltyInfo:
         "تخفّض وزن التوكنات التي ظهرت سابقًا فتقلّل التكرار. 1.0 = إيقاف؛ والقيم الأعلى تعاقب بشدة أكبر.",
-      presencePenalty: "عقوبة الحضور",
+            frequencyPenalty: "Frequency Penalty",
+      frequencyPenaltyInfo:
+        "Penalizes each token occurrence. Higher values reduce frequent words; 0 = off.",
+presencePenalty: "عقوبة الحضور",
       presencePenaltyInfo:
         "تعاقب أي توكن ظهر مرة واحدة على الأقل، فتشجّع النموذج على طرح مواضيع جديدة. 0 = إيقاف.",
       maxTokens: "الحد الأقصى للتوكنات",

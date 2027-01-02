@@ -7995,7 +7995,10 @@ export const ru = {
       repetitionPenalty: "Штраф за повторения",
       repetitionPenaltyInfo:
         "Понижает вес уже встречавшихся токенов, уменьшая повторы. 1.0 = выкл.; чем выше значение, тем сильнее штраф.",
-      presencePenalty: "Штраф за присутствие",
+            frequencyPenalty: "Frequency Penalty",
+      frequencyPenaltyInfo:
+        "Penalizes each token occurrence. Higher values reduce frequent words; 0 = off.",
+presencePenalty: "Штраф за присутствие",
       presencePenaltyInfo:
         "Штрафует любой токен, который уже встретился хотя бы раз, подталкивая модель к новым темам. 0 = выкл.",
       maxTokens: "Макс. токенов",

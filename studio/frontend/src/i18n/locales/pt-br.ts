@@ -7998,7 +7998,10 @@ export const ptBR = {
       repetitionPenalty: "Penalidade de repetição",
       repetitionPenaltyInfo:
         "Reduz o peso dos tokens que já apareceram, diminuindo a repetição. 1,0 = desativado; valores mais altos penalizam mais.",
-      presencePenalty: "Penalidade de presença",
+            frequencyPenalty: "Frequency Penalty",
+      frequencyPenaltyInfo:
+        "Penalizes each token occurrence. Higher values reduce frequent words; 0 = off.",
+presencePenalty: "Penalidade de presença",
       presencePenaltyInfo:
         "Penaliza qualquer token que já tenha aparecido pelo menos uma vez, incentivando o modelo a trazer novos assuntos. 0 = desativado.",
       maxTokens: "Máximo de tokens",

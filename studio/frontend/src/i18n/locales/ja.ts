@@ -7875,7 +7875,10 @@ export const ja = {
       minPInfo: "最上位トークンの確率に対する割合がこの値を下回るトークンを除外し、可能性の低い候補を取り除きます。",
       repetitionPenalty: "繰り返しペナルティ",
       repetitionPenaltyInfo: "すでに出現したトークンの重みを下げて、繰り返しを減らします。1.0 = オフ。値が高いほどペナルティが強くなります。",
-      presencePenalty: "プレゼンスペナルティ",
+            frequencyPenalty: "Frequency Penalty",
+      frequencyPenaltyInfo:
+        "Penalizes each token occurrence. Higher values reduce frequent words; 0 = off.",
+presencePenalty: "プレゼンスペナルティ",
       presencePenaltyInfo: "一度でも出現したトークンにペナルティを与え、モデルが新しい話題を出すように促します。0 = オフ。",
       maxTokens: "最大トークン数",
       maxTokensInfo: "1 回の応答で生成するトークン数の上限です。この上限に達するか、モデルがシーケンス終了トークンを出力すると生成が止まります。",

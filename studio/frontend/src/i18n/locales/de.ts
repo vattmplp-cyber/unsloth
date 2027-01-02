@@ -8056,7 +8056,10 @@ export const de = {
       repetitionPenalty: "Wiederholungsstrafe",
       repetitionPenaltyInfo:
         "Gewichtet bereits vorgekommene Tokens niedriger und verringert so Wiederholungen. 1,0 = aus; höhere Werte bestrafen stärker.",
-      presencePenalty: "Präsenzstrafe",
+            frequencyPenalty: "Frequency Penalty",
+      frequencyPenaltyInfo:
+        "Penalizes each token occurrence. Higher values reduce frequent words; 0 = off.",
+presencePenalty: "Präsenzstrafe",
       presencePenaltyInfo:
         "Bestraft jedes Token, das bereits mindestens einmal vorkam, und regt das Modell so zu neuen Themen an. 0 = aus.",
       maxTokens: "Max. Tokens",

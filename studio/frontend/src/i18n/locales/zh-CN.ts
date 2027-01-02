@@ -7813,7 +7813,10 @@ export const zhCN = {
       minPInfo: "丢弃概率低于最高概率 token 此比例的 token，过滤掉不太可能的候选。",
       repetitionPenalty: "重复惩罚",
       repetitionPenaltyInfo: "降低已出现 token 的权重，减少重复。1.0 = 关闭；值越高，惩罚越强。",
-      presencePenalty: "存在惩罚",
+            frequencyPenalty: "Frequency Penalty",
+      frequencyPenaltyInfo:
+        "Penalizes each token occurrence. Higher values reduce frequent words; 0 = off.",
+presencePenalty: "存在惩罚",
       presencePenaltyInfo: "对所有至少出现过一次的 token 进行惩罚，鼓励模型引入新话题。0 = 关闭。",
       maxTokens: "最大 Token 数",
       maxTokensInfo: "每次回复最多生成的 token 数。达到此上限或模型输出序列结束 token 时，生成停止。",

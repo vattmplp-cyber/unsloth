@@ -8423,7 +8423,10 @@ export const pl = {
       repetitionPenalty: "Kara za powtórzenia",
       repetitionPenaltyInfo:
         "Obniża wagę tokenów, które już wystąpiły, ograniczając powtórzenia. 1.0 = wyłączone; wyższe wartości karzą mocniej.",
-      presencePenalty: "Kara za obecność",
+            frequencyPenalty: "Frequency Penalty",
+      frequencyPenaltyInfo:
+        "Penalizes each token occurrence. Higher values reduce frequent words; 0 = off.",
+presencePenalty: "Kara za obecność",
       presencePenaltyInfo:
         "Karze każdy token, który wystąpił już co najmniej raz, zachęcając model do wprowadzania nowych tematów. 0 = wyłączone.",
       maxTokens: "Maks. liczba tokenów",

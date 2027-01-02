@@ -8211,7 +8211,10 @@ export const sv = {
       repetitionPenalty: "Repetitionsstraff",
       repetitionPenaltyInfo:
         "Viktar ned token som redan har förekommit, vilket minskar upprepningar. 1,0 = av; högre värden straffar hårdare.",
-      presencePenalty: "Närvarostraff",
+            frequencyPenalty: "Frequency Penalty",
+      frequencyPenaltyInfo:
+        "Penalizes each token occurrence. Higher values reduce frequent words; 0 = off.",
+presencePenalty: "Närvarostraff",
       presencePenaltyInfo:
         "Straffar alla token som redan har förekommit minst en gång, vilket uppmuntrar modellen att ta upp nya ämnen. 0 = av.",
       maxTokens: "Max antal token",

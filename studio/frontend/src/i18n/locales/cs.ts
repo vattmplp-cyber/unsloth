@@ -8385,7 +8385,10 @@ export const cs = {
       repetitionPenalty: "Penalizace opakování",
       repetitionPenaltyInfo:
         "Snižuje váhu tokenů, které se už objevily, a omezuje tak opakování. 1.0 = vypnuto; vyšší hodnoty penalizují silněji.",
-      presencePenalty: "Penalizace přítomnosti",
+            frequencyPenalty: "Frequency Penalty",
+      frequencyPenaltyInfo:
+        "Penalizes each token occurrence. Higher values reduce frequent words; 0 = off.",
+presencePenalty: "Penalizace přítomnosti",
       presencePenaltyInfo:
         "Penalizuje každý token, který se už alespoň jednou objevil, a vede tak model k novým tématům. 0 = vypnuto.",
       maxTokens: "Max. počet tokenů",

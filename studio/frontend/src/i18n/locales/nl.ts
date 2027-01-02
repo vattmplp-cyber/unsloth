@@ -8435,7 +8435,10 @@ export const nl = {
       repetitionPenalty: "Herhalingsstraf",
       repetitionPenaltyInfo:
         "Geeft tokens die al zijn voorgekomen minder gewicht, wat herhaling vermindert. 1,0 = uit; hogere waarden straffen sterker.",
-      presencePenalty: "Aanwezigheidsstraf",
+            frequencyPenalty: "Frequency Penalty",
+      frequencyPenaltyInfo:
+        "Penalizes each token occurrence. Higher values reduce frequent words; 0 = off.",
+presencePenalty: "Aanwezigheidsstraf",
       presencePenaltyInfo:
         "Bestraft elk token dat al minstens één keer is voorgekomen, zodat het model eerder nieuwe onderwerpen aansnijdt. 0 = uit.",
       maxTokens: "Max. tokens",

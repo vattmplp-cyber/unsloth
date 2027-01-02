@@ -7989,7 +7989,10 @@ export const zhTW = {
       minPInfo: "捨棄機率低於最高機率 token 此比例的 token，篩除不太可能的候選。",
       repetitionPenalty: "重複懲罰",
       repetitionPenaltyInfo: "降低已出現 token 的權重，減少重複。1.0 = 關閉；數值越高，懲罰越強。",
-      presencePenalty: "存在懲罰",
+            frequencyPenalty: "Frequency Penalty",
+      frequencyPenaltyInfo:
+        "Penalizes each token occurrence. Higher values reduce frequent words; 0 = off.",
+presencePenalty: "存在懲罰",
       presencePenaltyInfo: "對所有至少出現過一次的 token 施加懲罰，鼓勵模型帶入新話題。0 = 關閉。",
       maxTokens: "最大 Token 數",
       maxTokensInfo: "每次回應最多生成的 token 數。達到此上限或模型輸出序列結束 token 時，生成即停止。",

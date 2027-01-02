@@ -8364,7 +8364,10 @@ export const tr = {
       repetitionPenalty: "Tekrar Cezası",
       repetitionPenaltyInfo:
         "Daha önce geçen tokenların ağırlığını azaltarak tekrarı önler. 1.0 = kapalı; yüksek değerler daha güçlü cezalandırır.",
-      presencePenalty: "Varlık Cezası",
+            frequencyPenalty: "Frequency Penalty",
+      frequencyPenaltyInfo:
+        "Penalizes each token occurrence. Higher values reduce frequent words; 0 = off.",
+presencePenalty: "Varlık Cezası",
       presencePenaltyInfo:
         "En az bir kez geçmiş her tokenı cezalandırarak modeli yeni konular açmaya teşvik eder. 0 = kapalı.",
       maxTokens: "Maks. Token",
