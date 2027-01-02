@@ -726,7 +726,7 @@ const OPENAI_COMPAT_BASE: ProviderCapabilities = {
   minP: false,
   repetitionPenalty: false,
   presencePenalty: true,
-  frequencyPenalty: true,
+  frequencyPenalty: false,
 };
 
 const CUSTOM_RESPONSES_CAPABILITIES: ProviderCapabilities = {
