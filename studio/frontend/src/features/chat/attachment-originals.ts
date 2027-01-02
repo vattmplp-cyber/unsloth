@@ -52,7 +52,7 @@ export async function withAttachmentOriginal(
   const isVideoForPython =
     complete.type === "file" &&
     forPythonTool &&
-    (/^video\\//i.test(pending.file.type) || /^video\\//i.test(contentType ?? ""));
+    (/^video\//i.test(pending.file.type) || /^video\//i.test(contentType ?? ""));
   const upload =
     complete.type === "document" && !attachmentOriginal(complete)
       ? (originalUpload(pending.file) ?? (forPythonTool ? pending.file : null))
