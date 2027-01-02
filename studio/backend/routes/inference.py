@@ -37756,15 +37756,6 @@ def _fill_recommended_sampling_openai(
     )
     for field, value in effective.items():
         setattr(payload, field, value)
-    # frequency_penalty is outside the shared resolution and always forwarded (default 0).
-    frequency = extra_sampling.get("frequency_penalty")
-    if (
-        hasattr(payload, "frequency_penalty")
-        and frequency is not None
-        and "frequency_penalty" not in payload.model_fields_set
-    ):
-        payload.frequency_penalty = frequency
-
 
 # llama-server names it repeat_penalty; mirrors _build_passthrough_payload.
 _COMPLETIONS_SAMPLING_BODY_KEY = {"repetition_penalty": "repeat_penalty"}
