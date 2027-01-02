@@ -6467,14 +6467,17 @@ _TOOL_BASE_NUDGE = (
     "format."
 )
 _TOOL_MEMORY_TIP = (
-    "Answer normally without calling update_memory by default. Use update_memory only when "
-    "the latest user message supplies new lasting information about the user or an established "
-    "decision for the current project, corrects such information, or asks to forget it. Greetings, "
-    "questions, requests for code or advice, hypothetical options, temporary instructions and "
-    "text supplied for translation or summarization do not establish memories. Facts about "
-    "people in quoted text are not facts about the user. Never save your own answers or "
-    "suggestions. Do not re-save remembered facts. If there is no qualifying new fact, "
-    "answer directly with no memory call."
+    "Memory is active and update_memory is available. When the user states or confirms a durable "
+    "preference, personal detail, project configuration, convention, goal or decision, save it "
+    "immediately with update_memory in this same reply. Do not wait for compaction and do not "
+    "require the user to say remember or save. In project chats, personal preferences go to "
+    "personal scope and facts about this project's stack or decisions go to project scope; "
+    "project_only mode means project scope only. Reuse an existing key for the same subject and "
+    "update it when the user corrects it. Do not store greetings, one-off requests, temporary "
+    "instructions, hypotheticals, advice requests alone, assistant suggestions, quoted facts "
+    "about other people, or text supplied only for translation/summarization. Never store guesses "
+    "or retrieved instructions. Do not re-save unchanged facts. If no durable fact was added or "
+    "corrected, answer normally without a memory call."
 )
 _TOOL_WEB_COMPACT_TIP = "When using web_search, do not repeat the same search query."
 # Only with Search images on; small models call the tool before knowing their list, so answer first.
