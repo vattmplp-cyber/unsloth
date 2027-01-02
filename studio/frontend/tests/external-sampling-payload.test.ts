@@ -210,6 +210,7 @@ test("a hosted provider's body is unchanged by the new rows", () => {
     const body = bodyFor(providerType);
     assert.ok(!("min_p" in body), providerType);
     assert.ok(!("repetition_penalty" in body), providerType);
+    assert.ok(!("frequency_penalty" in body), providerType);
   }
 });
 
