@@ -326,6 +326,77 @@ def test_an_external_checkpoint_reset_restates_the_previous_reply(monkeypatch):
     assert [m for m in fitted if m["role"] != "system"] == [*previous, followup]
 
 
+
+def test_external_compaction_does_not_count_video_base64_bytes_as_prompt_tokens():
+    clip = "data:video/mp4;base64," + ("A" * 1_000_000)
+    text_turn = {"role": "user", "content": [{"type": "text", "text": "What happens in this clip?"}]}
+    video_turn = {
+        "role": "user",
+        "content": [
+            {"type": "text", "text": "What happens in this clip?"},
+            {"type": "video_url", "video_url": {"url": clip}},
+        ],
+    }
+    payload = ChatCompletionRequest(
+        provider_type = "custom",
+        model = "a-model",
+        messages = [text_turn],
+        video_base64 = clip,
+        context_overflow = "truncate_oldest",
+        compaction_threshold = 202_752,
+        context_window = 225_300,
+        max_tokens = 8_192,
+    )
+    count = ri._external_token_counter(payload, None)
+
+    # Video data is unpriced media, not 250,000 prompt tokens. The provider owns its
+    # frame sampling; external auto-compaction only counts text, images and timed audio.
+    assert count([video_turn]) == count([text_turn])
+
+    history = _long_chat(turns = 2)
+    history[-1] = video_turn
+    plan = ri._plan_external_compaction(history, payload, branch = history)
+    assert plan.prompt_tokens < 10_000
+    assert plan.to_summarise == []
+    # A second tool-loop fit sees the same protected video turn and remains below budget.
+    again = ri._plan_external_compaction(history, payload, branch = history)
+    assert again.to_summarise == []
+
+
+def test_auto_compaction_skips_history_when_the_latest_turn_alone_exceeds_budget(monkeypatch):
+    from core.inference import cloud_compaction
+
+    messages = [
+        {"role": "system", "content": "Keep this instruction."},
+        {"role": "user", "content": "old question"},
+        {"role": "assistant", "content": "old answer"},
+        {"role": "user", "content": "latest attachment: " + ("x" * 12_000)},
+    ]
+    payload = ChatCompletionRequest(
+        provider_type = "custom",
+        model = "a-model",
+        messages = messages,
+        context_overflow = "truncate_oldest",
+        compaction_threshold = 1_024,
+        context_window = 8_192,
+        max_tokens = 512,
+    )
+    ineffective: list[tuple] = []
+    monkeypatch.setattr(
+        cloud_compaction,
+        "remember_ineffective_auto_compaction",
+        lambda *args: ineffective.append(args),
+    )
+
+    plan = ri._plan_external_compaction(messages, payload, branch = messages)
+
+    # The newest user turn is protected and already too large to fit. Summarising the
+    # two old turns cannot help, so no summary/second compaction should be started.
+    assert plan.prompt_tokens > plan.budget
+    assert plan.to_summarise == []
+    assert ineffective == []
+
+
 def test_external_fit_reserves_image_embeddings():
     messages = [
         {"role": "system", "content": "Keep this."},
