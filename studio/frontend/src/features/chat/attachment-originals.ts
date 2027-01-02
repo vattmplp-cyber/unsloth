@@ -48,14 +48,16 @@ export async function withAttachmentOriginal(
 ): Promise<CompleteAttachment> {
   // Other documents are uploaded only for the python tool's sandbox. Video stays a
   // generic "file" attachment, so explicitly stage it too when local Python is enabled.
-  const completeWithMedia = complete as CompleteAttachment & {
+  const completeWithMedia = complete as unknown as {
     contentType?: string;
-    content?: readonly { mimeType?: unknown }[];
+    content?: readonly unknown[];
   };
   const contentType = completeWithMedia.contentType;
-  const hasVideoPart = (completeWithMedia.content ?? []).some(
-    (part) => typeof part.mimeType === "string" && /^video\//i.test(part.mimeType),
-  );
+  const hasVideoPart = (completeWithMedia.content ?? []).some((part) => {
+    if (!part || typeof part !== "object") return false;
+    const mimeType = (part as { mimeType?: unknown }).mimeType;
+    return typeof mimeType === "string" && /^video\//i.test(mimeType);
+  });
   const isVideoForPython =
     complete.type === "file" &&
     forPythonTool &&
