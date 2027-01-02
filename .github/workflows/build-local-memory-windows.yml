@@ -82,6 +82,10 @@ jobs:
         working-directory: studio/frontend
         run: npm run typecheck
 
+      - name: Test attachment-free context estimator (view_image base64 regression)
+        working-directory: studio/frontend
+        run: node --experimental-strip-types --test tests/estimate-chat-tokens.test.ts
+
       - name: Test History Archive authenticated export flow
         working-directory: studio/frontend
         run: node --experimental-strip-types --test tests/history-archive-export.test.ts
