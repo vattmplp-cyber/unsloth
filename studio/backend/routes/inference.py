@@ -35789,11 +35789,18 @@ async def _proxy_to_external_provider(
     # Always send defaults to FastFlowLM, which otherwise reuses the previous request's values.
     _always_send = managed is not None
     _top_p_explicit = payload.top_p if _always_send or "top_p" in payload.model_fields_set else None
-    _top_k_explicit = payload.top_k if _always_send or "top_k" in payload.model_fields_set else None
-    _min_p_explicit = payload.min_p if "min_p" in payload.model_fields_set else None
+    _top_k_explicit = (
+        payload.top_k
+        if payload.top_k > 0 and (_always_send or "top_k" in payload.model_fields_set)
+        else None
+    )
+    _min_p_explicit = (
+        payload.min_p if payload.min_p > 0 and "min_p" in payload.model_fields_set else None
+    )
     _repetition_penalty_explicit = (
         payload.repetition_penalty
-        if _always_send or "repetition_penalty" in payload.model_fields_set
+        if payload.repetition_penalty > 1
+        and (_always_send or "repetition_penalty" in payload.model_fields_set)
         else None
     )
     _frequency_penalty_explicit = (
