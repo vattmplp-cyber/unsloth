@@ -39,7 +39,8 @@ test("Min P and Repetition Penalty use the requested bounded ranges", () => {
 
 test("Frequency Penalty is an optional 0.05-step control", () => {
   const source = readSrc(SHEET);
-  const at = source.indexOf('label="Frequency Penalty"');
+  const at = source.indexOf('label={t("runSettings.sampling.frequencyPenalty")}');
+  assert.equal(enText("runSettings.sampling.frequencyPenalty"), "Frequency Penalty");
   assert.ok(at > 0, "Frequency Penalty slider not found");
   const block = source.slice(at, source.indexOf("/>", at));
   assert.match(block, /min=\{0\}/);
