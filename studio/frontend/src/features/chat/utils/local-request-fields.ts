@@ -43,9 +43,14 @@ export function localSamplingFields(params: ChatRuntimeState["params"]) {
   return {
     temperature: params.temperature,
     top_p: params.topP,
-    top_k: params.topK,
-    min_p: params.minP,
-    repetition_penalty: params.repetitionPenalty,
+    ...(params.topK > 0 ? { top_k: params.topK } : {}),
+    ...(params.minP > 0 ? { min_p: params.minP } : {}),
+    ...(params.repetitionPenalty > 1
+      ? { repetition_penalty: params.repetitionPenalty }
+      : {}),
+    ...(params.frequencyPenalty > 0
+      ? { frequency_penalty: params.frequencyPenalty }
+      : {}),
     presence_penalty: params.presencePenalty,
   };
 }
