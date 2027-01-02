@@ -35796,6 +35796,9 @@ async def _proxy_to_external_provider(
         if _always_send or "repetition_penalty" in payload.model_fields_set
         else None
     )
+    _frequency_penalty_explicit = (
+        payload.frequency_penalty if payload.frequency_penalty > 0 else None
+    )
 
     # Same selector as local/Codex: omitted enabled_tools means all allowed built-ins; [] stays empty.
     external_studio_tools: list[dict] = []
@@ -36313,6 +36316,7 @@ async def _proxy_to_external_provider(
             top_k = _top_k_explicit,
             min_p = _min_p_explicit,
             repetition_penalty = _repetition_penalty_explicit,
+            frequency_penalty = _frequency_penalty_explicit,
             enable_thinking = payload.enable_thinking,
             reasoning_effort = payload.reasoning_effort,
             preserve_thinking = payload.preserve_thinking,
