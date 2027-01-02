@@ -25,6 +25,7 @@ const PARAMS = {
   minP: 0.07,
   minPMode: "custom" as MinPMode,
   repetitionPenalty: 1.15,
+  frequencyPenalty: 0.55,
   presencePenalty: 0.3,
 };
 
@@ -135,11 +136,12 @@ test("top_p at Off is left out so a provider that forbids it alongside temperatu
   }
 });
 
-test("custom stays on the OpenAI-compatible baseline", () => {
+test("custom Chat Completions forwards active sampler extensions", () => {
   const body = bodyFor("custom");
-  assert.ok(!("min_p" in body));
-  assert.ok(!("repetition_penalty" in body));
-  assert.ok(!("top_k" in body));
+  assert.equal(body.min_p, PARAMS.minP);
+  assert.equal(body.repetition_penalty, PARAMS.repetitionPenalty);
+  assert.equal(body.top_k, PARAMS.topK);
+  assert.equal(body.frequency_penalty, PARAMS.frequencyPenalty);
   assert.equal(body.presence_penalty, PARAMS.presencePenalty);
   assert.equal(body.temperature, PARAMS.temperature);
 });
@@ -215,12 +217,14 @@ test("an unknown provider stays on the OpenAI-compatible shape", () => {
   assert.ok(!("min_p" in body));
   assert.ok(!("repetition_penalty" in body));
   assert.ok(!("top_k" in body));
+  assert.ok(!("frequency_penalty" in body));
 });
 
 test("the panel and the request read the same capability flags", () => {
   const sheet = readSrc("features/chat/chat-settings-sheet.tsx");
   assert.match(sheet, /Boolean\(providerCapabilities\?\.minP\)/);
   assert.match(sheet, /Boolean\(providerCapabilities\?\.repetitionPenalty\)/);
+  assert.match(sheet, /Boolean\(providerCapabilities\?\.frequencyPenalty\)/);
   assert.ok(
     gatedSpreads.some((text) => text.includes("externalCapabilities?.minP")),
   );
