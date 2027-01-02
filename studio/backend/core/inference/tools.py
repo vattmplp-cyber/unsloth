@@ -13855,8 +13855,8 @@ def _edit_file_apply(
     *,
     edit_version = None,
 ) -> str:
-    # Receipt echoes file text, so an edit is a read; Bypass Permissions lifts containment.
-    if _references_studio_credential(str(arguments.get("path") or "")):
+    # Restricted mode blocks reads and edits of Studio's credential directory; Full Access is explicit user authorization.
+    if not disable_sandbox and _references_studio_credential(str(arguments.get("path") or "")):
         return _STUDIO_CREDENTIAL_BLOCKED
     edits, error = _edit_file_parse_edits(arguments.get("edits"))
     if error:
@@ -13867,9 +13867,9 @@ def _edit_file_apply(
     if error:
         return error
     # Again on the resolved path: `../../auth/...` only names it after the join.
-    if _references_studio_credential(target) or _references_studio_credential(
+    if not disable_sandbox and (_references_studio_credential(target) or _references_studio_credential(
         os.path.realpath(target)
-    ):
+    )):
         return _STUDIO_CREDENTIAL_BLOCKED
     if edit_version is not None and (target != edit_version.target or not edit_version.current()):
         return "Error: draft target changed. Nothing was written."
@@ -16261,9 +16261,9 @@ def execute_tool(
     if name == MCP_TOOL_SEARCH_NAME:
         return _fit_result_to_room(_mcp_tool_search(arguments), name)
     if name.startswith(MCP_TOOL_PREFIX):
-        # An MCP server is not inside the terminal sandbox, so the local refusal has to hold here too.
+        # MCP servers run outside the terminal sandbox; apply the same restricted-mode credential gate.
         try:
-            if _mcp_arguments_reference_studio_credential(arguments):
+            if not disable_sandbox and _mcp_arguments_reference_studio_credential(arguments):
                 return _STUDIO_CREDENTIAL_BLOCKED
         except RecursionError:
             return _MCP_TOO_DEEP_TO_SCREEN
@@ -26094,11 +26094,13 @@ def _python_exec(
         return "No code provided."
 
     try:
-        # Refused in every mode, as in _bash_exec. Relative too: the cwd is a sibling of the auth dir.
+        # Restricted mode blocks credential paths; Full Access bypasses this path classifier.
         _guard_workdir = _tool_workdir_for_guard(session_id) if _needs_a_workdir(code) else None
-        if _references_studio_credential_here(
-            code, _guard_workdir
-        ) or _python_builds_a_credential_path(code, _guard_workdir):
+        if not disable_sandbox and (
+            _references_studio_credential_here(
+                code, _guard_workdir
+            ) or _python_builds_a_credential_path(code, _guard_workdir)
+        ):
             return _STUDIO_CREDENTIAL_BLOCKED
         if self_kill_guard.python_kills_studio(code):
             return self_kill_guard.refusal()
@@ -26365,9 +26367,9 @@ def _bash_exec(
         if _is_secret_env_value(gh_config_dir):
             return "Execution error: The GitHub CLI config path contains a credential."
 
-    # Refused in every mode: this install's bearer would reach the serving provider.
+    # Restricted mode blocks credential paths; Full Access is explicit user authorization.
     try:
-        if _references_studio_credential_here(
+        if not disable_sandbox and _references_studio_credential_here(
             command, _tool_workdir_for_guard(session_id) if _needs_a_workdir(command) else None
         ):
             return _STUDIO_CREDENTIAL_BLOCKED
