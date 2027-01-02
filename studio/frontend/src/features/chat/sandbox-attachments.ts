@@ -38,13 +38,28 @@ export function sandboxAttachmentPath(sha256: string, name: string): string {
 // Backend cap: past it the whole request is refused.
 const MAX_SANDBOX_ATTACHMENTS = 64;
 
-type Attachment = { name?: string; content?: readonly unknown[] };
+type Attachment = {
+  name?: string;
+  contentType?: string;
+  content?: readonly unknown[];
+};
 
 // attachmentContentText's wrapper, which the server-document adapter sends.
 function hasInlineText(content: readonly unknown[]): boolean {
   return content.some((part) => {
     const text = (part as { text?: unknown } | null)?.text;
     return typeof text === "string" && text.startsWith("<attachment name=");
+  });
+}
+
+function isVideoAttachment(attachment: unknown): boolean {
+  const candidate = attachment as Attachment | null;
+  if (!candidate) return false;
+  if (/^video\\//i.test(candidate.contentType ?? "")) return true;
+  return (candidate.content ?? []).some((part) => {
+    if (!part || typeof part !== "object") return false;
+    const mimeType = (part as { mimeType?: unknown }).mimeType;
+    return typeof mimeType === "string" && /^video\\//i.test(mimeType);
   });
 }
 
@@ -82,9 +97,11 @@ export function withSandboxAttachmentPaths<
       const reader = sandboxReader(copy.path);
       const path = JSON.stringify(copy.path);
       // By content, not name: an .epub sent before its text was inlined still holds only a placeholder.
-      const note = isToolOnlyAttachmentName(name) && !hasInlineText(content)
-        ? `[${name} is saved at ${copy.path} in the python tool's working directory${reader ? `; open it with ${reader}, where path = ${path}` : ""}]`
-        : `[${name}: its text is below, so answer from it. For calculations, the python tool has the file at path = ${path}${reader ? `; ${reader}` : ""}]`;
+      const note = isVideoAttachment(attachment)
+        ? `[${name} is saved at ${copy.path} in the python tool's working directory; use ffprobe to inspect it and ffmpeg to extract frames, where path = ${path}]`
+        : isToolOnlyAttachmentName(name) && !hasInlineText(content)
+          ? `[${name} is saved at ${copy.path} in the python tool's working directory${reader ? `; open it with ${reader}, where path = ${path}` : ""}]`
+          : `[${name}: its text is below, so answer from it. For calculations, the python tool has the file at path = ${path}${reader ? `; ${reader}` : ""}]`;
       return {
         ...(attachment as object),
         content: [{ type: "text", text: note }, ...content],
