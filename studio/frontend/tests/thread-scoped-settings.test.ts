@@ -8,6 +8,7 @@ import test from "node:test";
 
 import {
   THREAD_SCOPED_SETTING_KEYS,
+  THREAD_SAMPLING_EDIT_MARKERS,
   hasThreadScopedSettings,
   isThreadOwnedSettingKey,
   isThreadScopedSettingKey,
@@ -114,6 +115,15 @@ test("every thread-scoped key is recognised and non-object input is safe", () =>
   assert.deepEqual(sanitizeThreadScopedSettings([1, 2]), {});
 });
 
+test("frequency penalty is a bounded thread sampler with its own edit marker", () => {
+  assert.equal(THREAD_SAMPLING_EDIT_MARKERS.frequencyPenalty, "frequencyPenaltyEdited");
+  assert.deepEqual(sanitizeThreadScopedSettings({ frequencyPenaltyEdited: true }), {
+    frequencyPenaltyEdited: true,
+  });
+  assert.deepEqual(sanitizeThreadScopedSettings({ frequencyPenalty: 2 }), { frequencyPenalty: 2 });
+  assert.deepEqual(sanitizeThreadScopedSettings({ frequencyPenalty: -0.01 }), {});
+});
+
 test("the legacy confirm toggle is owned by the chat but not stored on it", () => {
   // loadPermissionMode falls back to it, so a per-chat write would go global.
   assert.equal(isThreadOwnedSettingKey("confirmToolCalls"), true);
@@ -142,6 +152,7 @@ test("the sampling params and the system prompt travel with the chat", () => {
     topK: 40,
     minP: 0.02,
     repetitionPenalty: 1.1,
+    frequencyPenalty: 0.35,
     presencePenalty: 0.5,
     systemPrompt: "You are a terse reviewer.",
     systemVariables: "name=Ada",
@@ -152,6 +163,7 @@ test("the sampling params and the system prompt travel with the chat", () => {
     topK: 40,
     minP: 0.02,
     repetitionPenalty: 1.1,
+    frequencyPenalty: 0.35,
     presencePenalty: 0.5,
     systemPrompt: "You are a terse reviewer.",
     systemVariables: "name=Ada",
@@ -171,6 +183,7 @@ test("a sampling value outside the slider range is dropped", () => {
       topK: 101,
       minP: 2,
       repetitionPenalty: 0.5,
+      frequencyPenalty: 2.1,
       presencePenalty: 3,
     }),
     {},

@@ -57,6 +57,7 @@ const RECOMMENDED: Sampling = {
   topK: DEFAULT_INFERENCE_PARAMS.topK,
   minP: DEFAULT_INFERENCE_PARAMS.minP,
   repetitionPenalty: DEFAULT_INFERENCE_PARAMS.repetitionPenalty,
+  frequencyPenalty: DEFAULT_INFERENCE_PARAMS.frequencyPenalty,
   presencePenalty: DEFAULT_INFERENCE_PARAMS.presencePenalty,
 };
 

@@ -40,6 +40,7 @@ export const THREAD_SAMPLING_EDIT_MARKERS = {
   topP: "topPEdited",
   topK: "topKEdited",
   minP: "minPEdited",
+  frequencyPenalty: "frequencyPenaltyEdited",
   presencePenalty: "presencePenaltyEdited",
 } as const;
 
@@ -144,6 +145,7 @@ const THREAD_SCOPED_NUMBER_BOUNDS = {
   topK: { min: -1, max: 100, integer: true },
   minP: { min: 0, max: 1, integer: false },
   repetitionPenalty: { min: 1, max: 2, integer: false },
+  frequencyPenalty: { min: 0, max: 2, integer: false },
   presencePenalty: { min: 0, max: 2, integer: false },
   seed: { min: 0, max: MAX_SAMPLING_SEED, integer: true },
 } as const satisfies Partial<
