@@ -1,0 +1,75 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Targeted regression coverage for external video prompt accounting and Python sandbox staging.
+
+name: Video attachment regression
+
+on:
+  push:
+    branches: [feat/local-memory-fts5]
+    paths:
+      - 'studio/backend/routes/inference.py'
+      - 'studio/backend/core/inference/cloud_compaction.py'
+      - 'studio/backend/tests/test_external_auto_compaction.py'
+      - 'studio/backend/tests/test_video_chat_completions_behaviour.py'
+      - 'studio/frontend/src/features/chat/attachment-originals.ts'
+      - 'studio/frontend/src/features/chat/sandbox-attachments.ts'
+      - 'studio/frontend/tests/sandbox-attachments.test.ts'
+      - '.github/workflows/video-attachment-regression.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    name: Backend video + compaction regressions
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      PYTHONPATH: ${{ github.workspace }}/studio/backend
+      UNSLOTH_COMPILE_DISABLE: '1'
+      UNSLOTH_IS_PRESENT: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13'
+      - name: Install backend test dependencies (CPU only)
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r studio/backend/requirements/studio.txt
+          python -m pip install \
+            python-multipart aiofiles sqlalchemy cryptography psutil \
+            pyyaml jinja2 mammoth unpdf requests \
+            'numpy<3' 'pytest<9.2' pytest-asyncio pytest-xdist pytest-timeout httpx \
+            soundfile librosa
+          python -m pip install --index-url https://download.pytorch.org/whl/cpu --extra-index-url https://pypi.org/simple \
+            'torch>=2.4,<2.11' 'torchaudio<2.11'
+          python -m pip install 'transformers>=4.51,<=5.27.1'
+          python -m pip install "$(grep -m1 -E '^peft==' studio/backend/requirements/extras-no-deps.txt)"
+          python -m pip install torchao
+          python studio/install_hnsw_prebuilt.py --strict --json
+      - name: Test external auto-compaction and Custom video forwarding
+        working-directory: studio/backend
+        run: |
+          python -m pytest -q --tb=short tests/test_external_auto_compaction.py
+          python -m pytest -q --tb=short tests/test_video_chat_completions_behaviour.py
+
+  frontend:
+    name: Frontend MP4 sandbox staging regression
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+      - name: Install frontend dependencies
+        working-directory: studio/frontend
+        run: npm ci --no-fund --no-audit
+      - name: Test MP4 staging, Python sandbox paths, and upload failures
+        working-directory: studio/frontend
+        run: node --experimental-strip-types --test tests/sandbox-attachments.test.ts
