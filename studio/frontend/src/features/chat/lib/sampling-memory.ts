@@ -9,6 +9,7 @@ const API_FIELDS = {
   topK: "top_k",
   minP: "min_p",
   repetitionPenalty: "repetition_penalty",
+  frequencyPenalty: "frequency_penalty",
   presencePenalty: "presence_penalty",
 } as const;
 
@@ -89,8 +90,9 @@ export function recommendedSampling(
     topP: recommended.topP ?? d.topP,
     topK: recommended.topK ?? d.topK,
     minP: recommended.minP ?? d.minP,
-    // Not part of a model's recommendation.
+    // These penalties are user-controlled, not part of a model recommendation.
     repetitionPenalty: d.repetitionPenalty,
+    frequencyPenalty: d.frequencyPenalty,
     presencePenalty: recommended.presencePenalty ?? d.presencePenalty,
   };
 }
