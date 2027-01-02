@@ -147,6 +147,67 @@ test("a document outside the kept types is uploaded only for the python tool", a
   assert.deepEqual(uploads, ["data.csv"]);
 });
 
+test("a video sent to a local Python tool is uploaded and named in the sandbox", async () => {
+  const file = new File(["mp4"], "lv_0_20261231171920.mp4", { type: "video/mp4" });
+  const pending = {
+    id: "video-1",
+    type: "file",
+    name: file.name,
+    contentType: "video/mp4",
+    file,
+  } as never;
+  const complete = {
+    id: "video-1",
+    type: "file",
+    name: file.name,
+    contentType: "video/mp4",
+    content: [
+      {
+        type: "file",
+        filename: file.name,
+        data: "bXA0",
+        mimeType: "video/mp4",
+      },
+    ],
+  } as never;
+
+  const staged = await withAttachmentOriginal(pending, complete, false, 0, true);
+  assert.deepEqual((staged as { original?: unknown }).original, {
+    sha256: SHA,
+    sizeBytes: 3,
+  });
+  assert.equal(uploads.at(-1), file.name);
+
+  const { messages, sandboxAttachments } = withSandboxAttachmentPaths([
+    { attachments: [staged] },
+  ]);
+  assert.deepEqual(sandboxAttachments, [{ sha256: SHA, name: file.name }]);
+  const note = (messages[0]!.attachments[0] as { content: Part[] }).content[0]!.text;
+  assert.ok(note.includes("ffprobe"));
+  assert.ok(note.includes("ffmpeg"));
+  assert.ok(note.includes(".unsloth_attachments"));
+});
+
+test("a temporary video is staged only when the live turn needs Python", async () => {
+  const file = new File(["mp4"], "clip.mp4", { type: "video/mp4" });
+  const pending = { id: "temp-video", type: "file", name: file.name, file } as never;
+  const complete = {
+    id: "temp-video",
+    type: "file",
+    name: file.name,
+    contentType: "video/mp4",
+    content: [{ type: "file", filename: file.name, data: "bXA0", mimeType: "video/mp4" }],
+  } as never;
+
+  const withoutPython = await withAttachmentOriginal(pending, complete, true, 0, false);
+  assert.equal((withoutPython as { original?: unknown }).original, undefined);
+  const withPython = await withAttachmentOriginal(pending, complete, true, 0, true);
+  assert.deepEqual((withPython as { original?: unknown }).original, {
+    sha256: SHA,
+    sizeBytes: 3,
+  });
+});
+
 test("a queued text file is uploaded before the python sandbox request", async () => {
   const file = new File(["a,b"], "data.csv", { type: "text/csv" });
   await readTextAttachmentOnce(file);
