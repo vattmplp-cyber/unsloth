@@ -56,8 +56,9 @@ def test_nothing_saved_resolves_exactly_as_before():
         "temperature": 1.0,
         "top_p": 0.95,
         "top_k": 64,
-        "min_p": 0.01,
+        "min_p": 0.0,
         "repetition_penalty": 1.0,
+        "frequency_penalty": 0.0,
         "presence_penalty": 0.0,
     }
 
@@ -68,9 +69,21 @@ def test_saved_defaults_fill_what_the_request_omits():
     assert eff["temperature"] == 0.3
     assert eff["top_p"] == 0.8
     assert eff["repetition_penalty"] == 1.1
+    assert eff["frequency_penalty"] == 0.0
     # Unsaved fields keep the recommendation, then the schema default.
     assert eff["top_k"] == 64
     assert eff["min_p"] == 0.01
+
+
+def test_frequency_penalty_is_saved_and_resolved_like_other_sampling_fields(monkeypatch):
+    _put(MODEL, {"frequency_penalty": 0.65})
+    assert saved_sampling_defaults(MODEL) == {"frequency_penalty": 0.65}
+    assert ic.resolve_effective_sampling(MODEL, _omitted())["frequency_penalty"] == 0.65
+    assert ic.resolve_effective_sampling(
+        MODEL, {**_omitted(), "frequency_penalty": 0.25}
+    )["frequency_penalty"] == 0.25
+    monkeypatch.setenv("UNSLOTH_SAMPLING_FREQUENCY_PENALTY", "0.4")
+    assert ic.resolve_effective_sampling(MODEL, _omitted())["frequency_penalty"] == 0.4
 
 
 def test_an_explicit_request_value_and_an_operator_pin_still_win(monkeypatch):
