@@ -179,15 +179,16 @@ def load_inference_config(model_identifier: str) -> Dict[str, Any]:
 _SAMPLING_FIELDS = {
     "temperature": ("UNSLOTH_SAMPLING_TEMPERATURE", 0.6, 0.0, 2.0, False),
     "top_p": ("UNSLOTH_SAMPLING_TOP_P", 0.95, 0.0, 1.0, False),
-    "top_k": ("UNSLOTH_SAMPLING_TOP_K", 20, -1, 100, True),
-    "min_p": ("UNSLOTH_SAMPLING_MIN_P", 0.01, 0.0, 1.0, False),
+    "top_k": ("UNSLOTH_SAMPLING_TOP_K", 0, 0, 100, True),
+    "min_p": ("UNSLOTH_SAMPLING_MIN_P", 0.0, 0.0, 1.0, False),
     "repetition_penalty": ("UNSLOTH_SAMPLING_REPETITION_PENALTY", 1.0, 1.0, 2.0, False),
+    "frequency_penalty": ("UNSLOTH_SAMPLING_FREQUENCY_PENALTY", 0.0, 0.0, 2.0, False),
     "presence_penalty": ("UNSLOTH_SAMPLING_PRESENCE_PENALTY", 0.0, 0.0, 2.0, False),
 }
 
 SAMPLING_FIELD_NAMES = tuple(_SAMPLING_FIELDS)
 
-# The five fields the Chat UI's mergeBackendRecommendedInference (presets/preset-policy.ts) seeds, auto-recommended here for request parity. repetition_penalty stays manual-only (client-sent or the UNSLOTH_SAMPLING_REPETITION_PENALTY pin), matching the UI where it is never auto-filled per model.
+# Model-derived recommendations consumed by the Chat UI. Penalty fields remain manual-only and are not inferred per model.
 _UI_RECOMMENDED_FIELDS = ("temperature", "top_p", "top_k", "min_p", "presence_penalty")
 
 # Mirrors resolveQwenThinkingParams in the Chat UI (qwen-sampling-table.ts).
