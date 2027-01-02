@@ -81,7 +81,7 @@ export type PersistedInferenceParams = Partial<
 export const DEFAULT_INFERENCE_PARAMS: InferenceParams = {
   temperature: 0.6,
   topP: 0.95,
-  topK: 40,
+  topK: 0,
   minP: 0.0,
   minPMode: "server-default",
   repetitionPenalty: 1.0,
