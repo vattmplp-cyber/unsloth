@@ -85,6 +85,7 @@ export const DEFAULT_INFERENCE_PARAMS: InferenceParams = {
   minP: 0.0,
   minPMode: "server-default",
   repetitionPenalty: 1.0,
+  frequencyPenalty: 0.0,
   presencePenalty: 0.0,
   maxSeqLength: 4096,
   maxTokens: 8192,
