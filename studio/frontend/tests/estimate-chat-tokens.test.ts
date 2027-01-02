@@ -300,3 +300,65 @@ test("a retrieval result's source map feeds the citation card, not the model, so
   assert.equal(estimateMessagesTokenCount([reply(`${"c".repeat(400)}\n__RAG_SOURCES__:${map}`)]), 100);
   assert.equal(estimateMessagesTokenCount([reply("c".repeat(400))]), 100);
 });
+
+
+test("view_image MCP base64 envelopes do not inflate the attachment-free context estimate", () => {
+  const encodedImage = "A".repeat(750_000);
+  const imageResult =
+    `Opened image.\\n__MCP_IMAGES__:${JSON.stringify([{ data: encodedImage, mimeType: "image/png" }])}`;
+  const local = { source: "local", round_id: 1 };
+  const args1 = '{"path":"first.png"}';
+  const args2 = '{"path":"second.png"}';
+  const assistant: MessageRecord = {
+    id: "tool-turn",
+    threadId: "t",
+    role: "assistant",
+    content: [
+      {
+        type: "tool-call",
+        toolCallId: "view-1",
+        toolName: "view_image",
+        argsText: args1,
+        result: imageResult,
+        provenance: local,
+      },
+      {
+        type: "tool-call",
+        toolCallId: "view-2",
+        toolName: "view_image",
+        argsText: args2,
+        result: imageResult,
+        provenance: { ...local, round_id: 2 },
+      },
+      { type: "text", text: "Both screenshots show the same UI." },
+    ] as unknown as MessageRecord["content"],
+    createdAt: 1,
+  };
+
+  const expectedChars =
+    args1.length +
+    "Opened image.".length +
+    args2.length +
+    "Opened image.".length +
+    "Both screenshots show the same UI.".length;
+  const estimated = estimateMessagesTokenCount([assistant]);
+
+  assert.equal(estimated, Math.round(expectedChars / 4));
+  assert.ok(estimated !== null && estimated < 202_752);
+});
+
+test("inline image/audio/video data URLs and binary message parts are not counted as text", () => {
+  const encoded = "A".repeat(750_000);
+  const message = record("1", "user", "", 1);
+  message.content = [
+    { type: "text", text: `Look at this. data:image/png;base64,${encoded} End.` },
+    { type: "image", text: encoded },
+    { type: "file", text: `data:video/mp4;base64,${encoded}` },
+    { type: "text", text: "And listen: data:audio/webm;base64," + encoded },
+  ] as unknown as MessageRecord["content"];
+
+  assert.equal(
+    estimateMessagesTokenCount([message]),
+    Math.round("Look at this.  End. And listen: ".length / 4),
+  );
+});
