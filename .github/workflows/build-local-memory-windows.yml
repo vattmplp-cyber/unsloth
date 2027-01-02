@@ -82,6 +82,10 @@ jobs:
         working-directory: studio/frontend
         run: npm run typecheck
 
+      - name: Test advanced sampling settings and request payloads
+        working-directory: studio/frontend
+        run: node --experimental-strip-types --test tests/sampling-memory.test.ts tests/sampling-hundredths-step.test.ts tests/external-sampling-payload.test.ts
+
       - name: Test attachment-free context estimator (view_image base64 regression)
         working-directory: studio/frontend
         run: node --experimental-strip-types --test tests/estimate-chat-tokens.test.ts
