@@ -2465,11 +2465,11 @@ class ExternalProviderClient:
                 body["max_completion_tokens"] = max_tokens
             else:
                 body["max_tokens"] = max_tokens
-        if top_k is not None:
+        if top_k is not None and top_k > 0:
             body["top_k"] = top_k
-        if min_p is not None:
+        if min_p is not None and min_p > 0:
             body["min_p"] = min_p
-        if repetition_penalty is not None:
+        if repetition_penalty is not None and repetition_penalty > 1:
             body[_REPETITION_PENALTY_BODY_KEY.get(served_kind, "repetition_penalty")] = (
                 repetition_penalty
             )
