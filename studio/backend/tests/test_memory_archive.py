@@ -266,3 +266,11 @@ def test_history_query_builder_is_phrase_then_all_terms_then_broad_fallback():
     assert " AND " in strict[-1]
     assert " OR " in broad
     assert '"ят"*' in strict[-1]
+
+
+
+def test_ukrainian_memory_search_keeps_short_apostrophe_stems():
+    from core.memory_search import term_forms
+
+    assert term_forms("яті") == frozenset({"яті", "ят"})
+    assert term_forms("ять") == frozenset({"ять", "ят"})
