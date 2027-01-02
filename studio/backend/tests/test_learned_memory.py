@@ -55,7 +55,7 @@ def test_store_saves_corrects_forgets_and_refuses_unsafe_writes(db):
     with pytest.raises(ValueError, match = "changed"):
         memory.update(None, "language", "Rust", 0)
     with pytest.raises(ValueError, match = "full"):
-        memory.update(None, "large", "x" * 2048, 1)
+        memory.update(None, "large", "x" * (memory.MAX_BYTES + 1), 1)
     assert memory.update(None, "language", "Rust", 1) == 2
     assert memory.read()["entries"]["language"]["value"] == "Rust"
     memory.update(None, "language", None, 2)
@@ -992,3 +992,43 @@ def test_settings_report_the_project_memory_mode_of_a_chat_or_project(db):
     # The chat's own project, not the one whose memories Settings is showing.
     assert get_learned_memory("q", "project-chat", "u")["project_mode"] == "off"
     assert get_learned_memory("q", "chat", "u")["project_mode"] == "default"
+
+
+
+def test_memory_tool_explicitly_saves_durable_facts_without_waiting_for_compaction(db):
+    memory.context("chat", 16384)
+    function = memory.offer("chat")[0]["function"]
+    description = function["description"]
+    assert "immediately" in description
+    assert "same reply" in description
+    assert "without waiting for compaction" in description
+    assert "remembered_facts" in function["parameters"]["properties"]["key"]["description"]
+
+
+def test_project_chat_auto_scope_rules_are_explicit_for_model(db):
+    memory.context("project-chat", 16384)
+    description = memory.offer("project-chat")[0]["function"]["description"]
+    assert "preferences are personal" in description
+    assert "project-specific facts" in description
+    db[2]["p"] = "project_only"
+    memory.context("project-chat", 16384)
+    project_only = memory.offer("project-chat")[0]["function"]
+    assert project_only["parameters"]["properties"]["scope"]["enum"] == ["project"]
+    assert "project-only" in project_only["description"]
+
+
+def test_memory_lookup_matches_ukrainian_apostrophes_and_word_forms(db):
+    memory.update(
+        None,
+        "project_memory",
+        "Пам'ять містить налаштування та рішення цього проєкту.",
+        0,
+    )
+    memory.context("chat", 16)
+    memory.offer("chat")
+    result = memory.execute(
+        {"scope": "personal", "lookup": "пам’яті налаштувань проєкту"},
+        "chat",
+    )
+    assert "project_memory" in result
+    assert "Пам" in result
