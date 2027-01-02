@@ -4,7 +4,11 @@
 import type { MessageRecord } from "../types";
 import { orderBySelectedBranch } from "./message-order.ts";
 
-const RAG_SOURCES_TAIL = "\n__RAG_SOURCES__:";
+const NON_TEXT_TAILS = ["\n__RAG_SOURCES__:", "\n__MCP_IMAGES__:"] as const;
+// Inline media is transported as a data URL, not ordinary prompt text. Its token cost is model- and
+// resolution-dependent; this estimator is explicitly "without attachments", so exclude the payload.
+const INLINE_MEDIA_DATA_URL =
+  /data:(?:image|audio|video)\/[a-z0-9.+-]+(?:;[a-z0-9!#const RAG_SOURCES_TAIL = "\n__RAG_SOURCES__:";
 
 function modelVisibleLength(resultText: string): number {
   const tail = resultText.lastIndexOf(RAG_SOURCES_TAIL);
@@ -28,6 +32,73 @@ function partChars(part: unknown): number {
     (typeof value.argsText === "string" ? value.argsText.length : 0) +
     modelVisibleLength(resultText)
   );
+}^_.+-]+=[a-z0-9!#const RAG_SOURCES_TAIL = "\n__RAG_SOURCES__:";
+
+function modelVisibleLength(resultText: string): number {
+  const tail = resultText.lastIndexOf(RAG_SOURCES_TAIL);
+  return tail < 0 ? resultText.length : tail;
+}
+
+function partChars(part: unknown): number {
+  const value = part as {
+    type?: unknown;
+    text?: unknown;
+    argsText?: unknown;
+    result?: unknown;
+    provenance?: { source?: unknown };
+  } | null;
+  if (typeof value?.text === "string") return value.text.length;
+  if (value?.type !== "tool-call" || value.provenance?.source !== "local") return 0;
+  const result = value.result as { text?: unknown } | string | null | undefined;
+  const resultText =
+    typeof result === "string" ? result : typeof result?.text === "string" ? result.text : "";
+  return (
+    (typeof value.argsText === "string" ? value.argsText.length : 0) +
+    modelVisibleLength(resultText)
+  );
+}^_.+-]+)*;base64,[a-z0-9+/=_-]+/gi;
+
+function modelVisibleLength(resultText: string): number {
+  // These envelopes are consumed into non-text image/source parts before the provider sees the
+  // prompt. Counting their JSON/base64 serialization as chars/4 can add hundreds of thousands of
+  // fictitious tokens. Match the backend text_before_envelope() handling without parsing images.
+  let visibleEnd = resultText.length;
+  for (const marker of NON_TEXT_TAILS) {
+    const tail = resultText.lastIndexOf(marker);
+    if (tail >= 0) visibleEnd = Math.min(visibleEnd, tail);
+  }
+  return resultText.slice(0, visibleEnd).replace(INLINE_MEDIA_DATA_URL, "").length;
+}
+
+function partChars(part: unknown): number {
+  const value = part as {
+    type?: unknown;
+    text?: unknown;
+    argsText?: unknown;
+    result?: unknown;
+    provenance?: { source?: unknown };
+  } | null;
+  if (!value || typeof value !== "object") return 0;
+
+  // A tool call text/binary property is not a text part. Price only its arguments and the
+  // plain-text result that is replayed to the model.
+  if (value.type === "tool-call") {
+    if (value.provenance?.source !== "local") return 0;
+    const result = value.result as { text?: unknown } | string | null | undefined;
+    const resultText =
+      typeof result === "string" ? result : typeof result?.text === "string" ? result.text : "";
+    return (
+      (typeof value.argsText === "string" ? modelVisibleLength(value.argsText) : 0) +
+      modelVisibleLength(resultText)
+    );
+  }
+
+  // File/image/audio/video parts carry bytes or handles, never text for this attachment-free estimate.
+  if (value.type === "image" || value.type === "file" || value.type === "audio" || value.type === "video" || value.type === "binary") {
+    return 0;
+  }
+  if (typeof value.text === "string") return modelVisibleLength(value.text);
+  return 0;
 }
 
 type ContextTruncationMarker = {
