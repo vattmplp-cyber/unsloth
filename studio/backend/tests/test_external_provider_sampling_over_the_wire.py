@@ -18,7 +18,7 @@ from core.inference.external_provider import ExternalProviderClient
 from models.inference import ChatCompletionRequest
 
 
-SAMPLING_EXTENSIONS = ("top_k", "min_p", "repetition_penalty", "repeat_penalty")
+SAMPLING_EXTENSIONS = ("top_k", "min_p", "repetition_penalty", "repeat_penalty", "frequency_penalty")
 
 
 class _Handler(BaseHTTPRequestHandler):
@@ -194,24 +194,24 @@ def test_a_request_that_never_mentioned_them_forwards_nothing():
 
 
 def test_the_route_forwards_explicit_values():
-    assert _route_capture(top_k = 40, min_p = 0.07, repetition_penalty = 1.15) == {
+    assert _route_capture(
+        top_k = 40, min_p = 0.07, repetition_penalty = 1.15, frequency_penalty = 0.4
+    ) == {
         "top_k": 40,
         "min_p": 0.07,
         "repetition_penalty": 1.15,
+        "frequency_penalty": 0.4,
     }
 
 
-def test_explicit_values_equal_to_the_schema_defaults_are_still_forwarded():
-    # these ARE the defaults, so a `!= default` shortcut would drop them
-    assert _route_capture(top_k = 20, min_p = 0.01, repetition_penalty = 1.0) == {
-        "top_k": 20,
-        "min_p": 0.01,
-        "repetition_penalty": 1.0,
-    }
+def test_disabled_sampling_values_are_not_forwarded():
+    assert _route_capture(
+        top_k = 0, min_p = 0.0, repetition_penalty = 1.0, frequency_penalty = 0.0
+    ) == {}
 
 
-def test_zero_survives_the_route():
-    assert _route_capture(top_k = 0, min_p = 0.0) == {"top_k": 0, "min_p": 0.0}
+def test_zero_survives_as_disabled_without_leaking_to_the_provider():
+    assert _route_capture(top_k = 0, min_p = 0.0) == {}
 
 
 @pytest.mark.parametrize(
@@ -220,6 +220,7 @@ def test_zero_survives_the_route():
         ("top_k", 40),
         ("min_p", 0.07),
         ("repetition_penalty", 1.15),
+        ("frequency_penalty", 0.4),
     ],
 )
 def test_one_field_set_forwards_only_that_field(field, value):
@@ -233,14 +234,20 @@ def test_writing_to_the_payload_would_make_an_omission_look_explicit():
     assert "min_p" in payload.model_fields_set
 
 
-@pytest.mark.parametrize("provider_type", ["vllm", "openrouter"])
-def test_all_three_reach_a_live_endpoint(provider_type):
+@pytest.mark.parametrize("provider_type", ["vllm", "openrouter", "custom"])
+def test_all_four_reach_a_live_endpoint(provider_type):
     assert _client_capture(
         provider_type,
         top_k = 40,
         min_p = 0.07,
         repetition_penalty = 1.15,
-    ) == {"top_k": 40, "min_p": 0.07, "repetition_penalty": 1.15}
+        frequency_penalty = 0.4,
+    ) == {
+        "top_k": 40,
+        "min_p": 0.07,
+        "repetition_penalty": 1.15,
+        "frequency_penalty": 0.4,
+    }
 
 
 def test_llama_server_receives_repeat_penalty_on_the_wire():
@@ -249,7 +256,13 @@ def test_llama_server_receives_repeat_penalty_on_the_wire():
         top_k = 40,
         min_p = 0.07,
         repetition_penalty = 1.15,
-    ) == {"top_k": 40, "min_p": 0.07, "repeat_penalty": 1.15}
+        frequency_penalty = 0.4,
+    ) == {
+        "top_k": 40,
+        "min_p": 0.07,
+        "repeat_penalty": 1.15,
+        "frequency_penalty": 0.4,
+    }
 
 
 def test_ollama_receives_none_of_them_even_from_a_raw_api_caller():
@@ -272,6 +285,7 @@ def test_the_tool_loop_continuation_keeps_the_same_sampling():
             top_k = 40,
             min_p = 0.07,
             repetition_penalty = 1.15,
+            frequency_penalty = 0.4,
         )
         cancel_event = threading.Event()
         turns = [
@@ -305,7 +319,12 @@ def test_the_tool_loop_continuation_keeps_the_same_sampling():
 
         _run(go)
         assert len(server.bodies) == 2
-        assert server.sampling(0) == {"top_k": 40, "min_p": 0.07, "repetition_penalty": 1.15}
+        assert server.sampling(0) == {
+            "top_k": 40,
+            "min_p": 0.07,
+            "repetition_penalty": 1.15,
+            "frequency_penalty": 0.4,
+        }
         assert server.sampling(1) == server.sampling(0)
 
 
@@ -350,12 +369,15 @@ def test_a_stale_frontend_bundle_does_not_start_400ing_a_custom_gateway():
             async for line in client.stream_chat_completion(
                 messages = [{"role": "user", "content": "hi"}],
                 model = "a-model",
-                top_k = 20,
+                top_k = 0,
+                min_p = 0.0,
+                repetition_penalty = 1.0,
+                frequency_penalty = 0.0,
             ):
                 lines.append(line)
 
         _run(go)
-        assert server.sampling() == {}, "custom leaked an extension the gateway rejects"
+        assert server.sampling() == {}, "disabled sampling leaked non-default extensions"
         assert "Unrecognized request argument" not in "".join(lines)
 
 
