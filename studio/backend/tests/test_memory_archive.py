@@ -223,3 +223,46 @@ def test_compaction_archive_counts_evictions_and_preserves_transcript(archive_db
         linked, "/sandbox/transcript-chat-a.md"
     ) is linked
     assert compaction_transcript.file_name("chat/a") == "transcript-chat_a.md"
+
+
+
+def test_history_search_handles_ukrainian_apostrophes_and_inflections(archive_db):
+    memory_archive.archive_messages(
+        "chat-a",
+        [
+            _message("user", "Пам'ять зберігає налаштування проєкту та його рішення."),
+            _message("user", "Окремий запис згадує тільки проєкт без потрібних деталей."),
+        ],
+    )
+    found = memory_archive.search(
+        "пам’яті налаштуванні проєктів", chat_id="chat-a", scope="current"
+    )
+    assert len(found) == 1
+    assert "Пам" in found[0]["snippet"]
+
+
+def test_natural_language_history_search_requires_all_subject_terms_first(archive_db):
+    memory_archive.archive_messages(
+        "chat-a",
+        [
+            _message("user", "Ми зберегли пам'ять про налаштування драйвера CUDA."),
+            _message("user", "CUDA присутня в іншому повідомленні, але без цих деталей."),
+        ],
+    )
+    found = memory_archive.search(
+        "що було про пам’яті та налаштування драйверів CUDA",
+        chat_id="chat-a",
+        scope="current",
+    )
+    assert len(found) == 1
+    assert "драйвера" in found[0]["snippet"]
+
+
+def test_history_query_builder_is_phrase_then_all_terms_then_broad_fallback():
+    from core.memory_search import history_queries
+
+    strict, broad = history_queries("пам'яті та налаштування")
+    assert strict[0] == '"пам яті та налаштування"'
+    assert " AND " in strict[-1]
+    assert " OR " in broad
+    assert '"ят"*' in strict[-1]
