@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any
 
 from storage import studio_db
+from core.memory_search import history_queries
 
 DEFAULTS = {
     "archiveEnabled": True,
@@ -219,8 +220,8 @@ def search(query: str, *, chat_id: str | None = None, scope: str = "current",
         return []
     if chat_id and chat_mode(chat_id) == "this_chat":
         scope = "current"
-    match = sanitize_match_query(query)
-    if not match:
+    strict_matches, broad_match = history_queries(query)
+    if not strict_matches:
         return []
     config = settings()
     limit = _clamp(limit if limit is not None else config["maxRecallResults"], 1,
@@ -229,37 +230,56 @@ def search(query: str, *, chat_id: str | None = None, scope: str = "current",
     conn = _connection()
     try:
         where = "history_archive_fts MATCH ?"
-        args: list[Any] = [match]
+        scope_args: list[Any] = []
         if scope == "current":
             if not chat_id:
                 return []
             where += " AND history_archive_fts.chat_id = ?"
-            args.append(chat_id)
-        rows = conn.execute(
-            f"""SELECT history_archive_meta.chat_id, history_archive_meta.role,
-                       history_archive_meta.created_at,
-                       snippet(history_archive_fts, 0, '', '', ' … ', 16) AS excerpt,
-                       bm25(history_archive_fts) AS rank
-                FROM history_archive_fts
-                JOIN history_archive_meta ON history_archive_meta.id=history_archive_fts.rowid
-                WHERE {where}
-                ORDER BY rank, history_archive_meta.created_at DESC
-                LIMIT ?""",
-            (*args, limit),
-        ).fetchall()
-        results = []
+            scope_args.append(chat_id)
+
+        results: list[dict[str, Any]] = []
+        seen: set[str] = set()
         total = 0
-        for row in rows:
-            excerpt = str(row["excerpt"] or "")[:snippet_len]
-            remaining = max(0, 12000 - total)
-            if not remaining:
+
+        def collect(match: str) -> None:
+            nonlocal total
+            rows = conn.execute(
+                f"""SELECT history_archive_meta.chat_id, history_archive_meta.msg_id,
+                           history_archive_meta.role, history_archive_meta.created_at,
+                           snippet(history_archive_fts, 0, '', '', ' … ', 16) AS excerpt,
+                           bm25(history_archive_fts) AS rank
+                    FROM history_archive_fts
+                    JOIN history_archive_meta ON history_archive_meta.id=history_archive_fts.rowid
+                    WHERE {where}
+                    ORDER BY rank, history_archive_meta.created_at DESC
+                    LIMIT ?""",
+                (match, *scope_args, limit),
+            ).fetchall()
+            for row in rows:
+                message_id = str(row["msg_id"])
+                if message_id in seen or len(results) >= limit:
+                    continue
+                excerpt = str(row["excerpt"] or "")[:snippet_len]
+                remaining = max(0, 12000 - total)
+                if not remaining:
+                    return
+                excerpt = excerpt[:remaining]
+                total += len(excerpt)
+                seen.add(message_id)
+                results.append({
+                    "chat_id": row["chat_id"], "role": row["role"],
+                    "created_at": row["created_at"], "snippet": excerpt,
+                })
+
+        # Phrase exact first; then every significant term. Inflection prefixes are
+        # alternatives, not stemming written into the stored archive.
+        for match in strict_matches:
+            collect(match)
+            if len(results) >= limit:
                 break
-            excerpt = excerpt[:remaining]
-            total += len(excerpt)
-            results.append({
-                "chat_id": row["chat_id"], "role": row["role"],
-                "created_at": row["created_at"], "snippet": excerpt,
-            })
+        # Only broaden to OR if the phrase and all-term searches found nothing.
+        if not results and broad_match and broad_match not in strict_matches:
+            collect(broad_match)
         return results
     finally:
         conn.close()
