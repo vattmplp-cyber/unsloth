@@ -161,6 +161,7 @@ test("ollama is sent none of the three its /v1 layer drops", () => {
   assert.ok(!("min_p" in body));
   assert.ok(!("repetition_penalty" in body));
   assert.ok(!("top_k" in body));
+  assert.ok(!("frequency_penalty" in body));
   assert.equal(body.presence_penalty, PARAMS.presencePenalty);
   assert.equal(body.temperature, PARAMS.temperature);
 });
