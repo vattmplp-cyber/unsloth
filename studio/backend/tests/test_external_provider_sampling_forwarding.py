@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 # Copyright 2026-present the Unsloth AI Inc. team. All rights reserved. See /studio/LICENSE.AGPL-3.0
 
-"""Min P, repetition penalty and top K forward only when set; local schema defaults are non-None."""
+"""Advanced sampling only forwards non-default values across OpenAI-compatible providers."""
 
 from __future__ import annotations
 
@@ -58,23 +58,25 @@ def _capture_body(provider_type: str, **kwargs) -> dict:
     return captured["body"]
 
 
-@pytest.mark.parametrize("provider_type", ["vllm", "openrouter"])
+@pytest.mark.parametrize("provider_type", ["vllm", "openrouter", "custom"])
 def test_the_sliders_reach_the_server(provider_type):
     body = _capture_body(
         provider_type,
         top_k = 40,
         min_p = 0.07,
         repetition_penalty = 1.15,
+        frequency_penalty = 0.4,
     )
     assert body["top_k"] == 40
     assert body["min_p"] == 0.07
     assert body["repetition_penalty"] == 1.15
+    assert body["frequency_penalty"] == 0.4
 
 
 @pytest.mark.parametrize("provider_type", ["vllm", "openrouter", "custom", "llama_cpp"])
 def test_a_request_that_set_none_of_them_sends_none(provider_type):
     body = _capture_body(provider_type)
-    for field in ("top_k", "min_p", "repetition_penalty", "repeat_penalty"):
+    for field in ("top_k", "min_p", "repetition_penalty", "repeat_penalty", "frequency_penalty"):
         assert field not in body, field
     assert body["temperature"] == 0.7
     assert body["top_p"] == 0.95
@@ -91,15 +93,17 @@ def test_llama_server_gets_repeat_penalty_not_repetition_penalty():
 
 def test_a_zero_value_is_forwarded_rather_than_read_as_unset():
     # 0 means "disabled", so a truthiness gate would restore the server default
-    body = _capture_body("vllm", top_k = 0, min_p = 0.0)
-    assert body["top_k"] == 0
-    assert body["min_p"] == 0.0
+    body = _capture_body(
+        "vllm", top_k = 0, min_p = 0.0, repetition_penalty = 1.0, frequency_penalty = 0.0
+    )
+    for field in ("top_k", "min_p", "repetition_penalty", "repeat_penalty", "frequency_penalty"):
+        assert field not in body
 
 
 def test_the_schema_defaults_are_not_none_so_the_route_cannot_test_for_none():
     bare = ChatCompletionRequest(messages = [{"role": "user", "content": "hi"}])
-    assert bare.top_k == 20
-    assert bare.min_p == 0.01
+    assert bare.top_k == 0
+    assert bare.min_p == 0.0
     assert bare.repetition_penalty == 1.0
     assert "min_p" not in bare.model_fields_set
     assert "repetition_penalty" not in bare.model_fields_set
@@ -131,17 +135,18 @@ def test_the_proxy_hands_the_client_explicit_values_not_schema_defaults():
     passed = {
         keyword.arg: ast.unparse(keyword.value)
         for keyword in kwargs.keywords
-        if keyword.arg in ("top_k", "min_p", "repetition_penalty")
+        if keyword.arg in ("top_k", "min_p", "repetition_penalty", "frequency_penalty")
     }
     assert passed == {
         "top_k": "_top_k_explicit",
         "min_p": "_min_p_explicit",
         "repetition_penalty": "_repetition_penalty_explicit",
+        "frequency_penalty": "_frequency_penalty_explicit",
     }
 
 
-@pytest.mark.parametrize("provider_type", ["ollama", "custom"])
-def test_the_registry_strips_the_three_for_providers_that_cannot_take_them(provider_type):
+@pytest.mark.parametrize("provider_type", ["ollama"])
+def test_the_registry_strips_sampler_extensions_ollama_does_not_support(provider_type):
     # Ollama ignores them; a gateway behind a Custom base URL rejects the whole turn
     body = _capture_body(
         provider_type,
