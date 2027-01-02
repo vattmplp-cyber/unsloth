@@ -1702,7 +1702,7 @@ export function ChatSettingsPanel({
               />
             ) : null}
             {externalProviderType !== "github_copilot" &&
-            externalProviderType !== "claude_agent" ?
+            externalProviderType !== "claude_agent" ? (
               <ParamSlider
                 label={t("runSettings.sampling.maxTokens")}
                 value={params.maxTokens}
