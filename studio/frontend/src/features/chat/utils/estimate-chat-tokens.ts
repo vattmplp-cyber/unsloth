@@ -8,7 +8,7 @@ const NON_TEXT_TAILS = ["\n__RAG_SOURCES__:", "\n__MCP_IMAGES__:"] as const;
 // Inline media is transported as a data URL, not ordinary prompt text. Its token cost is model- and
 // resolution-dependent; this estimator is explicitly "without attachments", so exclude the payload.
 const INLINE_MEDIA_DATA_URL =
-  /data:(?:image|audio|video)\/[a-z0-9.+-]+(?:;[a-z0-9.+-]+=[a-z0-9.+-]+)*;base64,[a-z0-9+/=_-]+/gi;
+  /data:(?:image|audio|video)\/[a-z0-9.+-]+(?:;[a-z0-9.+-]+)*;base64,[a-z0-9+/=_-]+/gi;
 
 function modelVisibleLength(resultText: string): number {
   // These envelopes are consumed into non-text image/source parts before the provider sees the
