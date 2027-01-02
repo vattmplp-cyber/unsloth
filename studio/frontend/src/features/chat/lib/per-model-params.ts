@@ -51,6 +51,7 @@ export const PERSISTED_INFERENCE_PARAM_KEYS = [
   "minP",
   "minPMode",
   "repetitionPenalty",
+  "frequencyPenalty",
   "presencePenalty",
   "maxSeqLength",
   "maxTokens",
