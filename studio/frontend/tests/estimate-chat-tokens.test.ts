@@ -305,7 +305,7 @@ test("a retrieval result's source map feeds the citation card, not the model, so
 test("view_image MCP base64 envelopes do not inflate the attachment-free context estimate", () => {
   const encodedImage = "A".repeat(750_000);
   const imageResult =
-    `Opened image.\\n__MCP_IMAGES__:${JSON.stringify([{ data: encodedImage, mimeType: "image/png" }])}`;
+    `Opened image.\n__MCP_IMAGES__:${JSON.stringify([{ data: encodedImage, mimeType: "image/png" }])}`;
   const local = { source: "local", round_id: 1 };
   const args1 = '{"path":"first.png"}';
   const args2 = '{"path":"second.png"}';
