@@ -516,7 +516,7 @@ PROVIDER_REGISTRY: dict[str, dict[str, Any]] = {
             "cloud). Surfaced via CUSTOM_PROVIDER_PRESETS in the frontend."
         ),
         # Ollama's /v1 silently drops these (native /api/chat options); this route is public.
-        "body_omit": ("top_k", "min_p", "repetition_penalty"),
+        "body_omit": ("top_k", "min_p", "repetition_penalty", "frequency_penalty"),
         "hidden": True,
     },
     "llama_cpp": {
