@@ -8015,10 +8015,13 @@ export const en = {
       serverDefaultHint: "Uses the server’s sampling settings.",
       minP: "Min P",
       minPInfo:
-        "Drops tokens whose probability is below this fraction of the top token's probability. Filters unlikely candidates.",
+        "Drops tokens whose probability is below this fraction of the top token's probability. A small value around 0.05–0.08 is a useful starting point; 0.00 = off.",
       repetitionPenalty: "Repetition Penalty",
       repetitionPenaltyInfo:
         "Down-weights tokens that have already appeared, reducing repetition. 1.0 = off; higher values penalize more strongly.",
+      frequencyPenalty: "Frequency Penalty",
+      frequencyPenaltyInfo:
+        "Penalizes each token occurrence. Higher values reduce frequent words; 0 = off.",
       presencePenalty: "Presence Penalty",
       presencePenaltyInfo:
         "Penalizes any token that has already appeared at least once, encouraging the model to introduce new topics. 0 = off.",
