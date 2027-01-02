@@ -397,6 +397,31 @@ def test_auto_compaction_skips_history_when_the_latest_turn_alone_exceeds_budget
     assert ineffective == []
 
 
+def test_custom_video_is_still_forwarded_after_external_auto_compaction():
+    clip = "data:video/mp4;base64,AAAAGGZ0eXBtcDQy"
+    messages = _long_chat(turns = 8, turn = "word " * 400)
+    chunks, sent = _proxy(
+        "custom",
+        messages,
+        video_base64 = clip,
+        context_overflow = "truncate_oldest",
+        compaction_mode = "summary",
+        compaction_threshold = 6_000,
+        context_window = 32_000,
+        max_tokens = 512,
+    )
+    latest_user = next(message for message in reversed(sent["messages"]) if message["role"] == "user")
+    video_parts = [
+        part
+        for part in latest_user.get("content", [])
+        if isinstance(part, dict) and part.get("type") == "video_url"
+    ]
+    assert video_parts
+    assert video_parts[0]["video_url"]["url"].startswith("data:video/mp4;base64,")
+    # There is no stale top-level field for the next turn to lose; the active user turn owns the clip.
+    assert sent["messages"][-1] is latest_user
+
+
 def test_external_fit_reserves_image_embeddings():
     messages = [
         {"role": "system", "content": "Keep this."},
