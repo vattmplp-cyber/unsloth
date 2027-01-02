@@ -422,6 +422,41 @@ def test_custom_video_is_still_forwarded_after_external_auto_compaction():
     assert sent["messages"][-1] is latest_user
 
 
+def test_video_in_the_latest_turn_survives_the_summary_boundary():
+    from core.inference import cloud_compaction
+
+    messages = _long_chat(turns = 8, turn = "word " * 400)
+    clip = "data:video/mp4;base64,AAAAGGZ0eXBtcDQy"
+    messages[-1] = {
+        "role": "user",
+        "content": [
+            {"type": "text", "text": "What happens in this clip?"},
+            {"type": "video_url", "video_url": {"url": clip}},
+        ],
+    }
+    payload = ChatCompletionRequest(
+        provider_type = "custom",
+        model = "a-model",
+        messages = messages,
+        context_overflow = "truncate_oldest",
+        compaction_threshold = 6_000,
+        context_window = 32_000,
+        max_tokens = 512,
+    )
+    plan = ri._plan_external_compaction(messages, payload, branch = messages)
+    assert plan.to_summarise
+
+    covered = len(plan.to_summarise)
+    fitted = cloud_compaction.apply_summary(
+        messages, "Earlier conversation summarized.", covered
+    )
+    latest = next(message for message in reversed(fitted) if message["role"] == "user")
+    assert latest["content"][-1] == {
+        "type": "video_url",
+        "video_url": {"url": clip},
+    }
+
+
 def test_external_fit_reserves_image_embeddings():
     messages = [
         {"role": "system", "content": "Keep this."},
