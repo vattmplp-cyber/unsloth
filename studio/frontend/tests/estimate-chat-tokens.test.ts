@@ -359,6 +359,6 @@ test("inline image/audio/video data URLs and binary message parts are not counte
 
   assert.equal(
     estimateMessagesTokenCount([message]),
-    Math.round("Look at this.  End. And listen: ".length / 4),
+    Math.round(("Look at this.  End.".length + "And listen: ".length) / 4),
   );
 });
