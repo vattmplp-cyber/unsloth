@@ -7928,12 +7928,17 @@ export function createOpenAIStreamAdapter(
                   ? {}
                   : { max_tokens: externalMaxTokens }),
 
-              ...(externalCapabilities?.topK ? { top_k: params.topK } : {}),
-              ...(externalCapabilities?.minP
+              ...(externalCapabilities?.topK && params.topK > 0
+                ? { top_k: params.topK }
+                : {}),
+              ...(externalCapabilities?.minP && params.minP > 0
                 ? minPSamplingPayload(externalProvider?.providerType, params)
                 : {}),
-              ...(externalCapabilities?.repetitionPenalty
+              ...(externalCapabilities?.repetitionPenalty && params.repetitionPenalty > 1
                 ? { repetition_penalty: params.repetitionPenalty }
+                : {}),
+              ...(externalCapabilities?.frequencyPenalty && params.frequencyPenalty > 0
+                ? { frequency_penalty: params.frequencyPenalty }
                 : {}),
               ...(externalCapabilities?.presencePenalty
                 ? { presence_penalty: params.presencePenalty }
