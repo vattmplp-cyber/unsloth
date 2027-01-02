@@ -27,6 +27,7 @@ const params = {
   minP: 0.05,
   minPMode: "server-default" as const,
   repetitionPenalty: 1.1,
+  frequencyPenalty: 0.45,
   presencePenalty: 0.2,
 };
 
@@ -42,6 +43,7 @@ test("the request uses the API's names and forgets with nulls", () => {
     top_k: 40,
     min_p: null,
     repetition_penalty: 1.1,
+    frequency_penalty: 0.45,
     presence_penalty: 0.2,
   });
   assert.ok(Object.values(toApiSampling(null)).every((v) => v === null));
@@ -80,6 +82,7 @@ test("Reset takes the model's recommendation, app defaults for the rest", () => 
       topK: DEFAULT_INFERENCE_PARAMS.topK,
       minP: DEFAULT_INFERENCE_PARAMS.minP,
       repetitionPenalty: DEFAULT_INFERENCE_PARAMS.repetitionPenalty,
+      frequencyPenalty: DEFAULT_INFERENCE_PARAMS.frequencyPenalty,
       presencePenalty: DEFAULT_INFERENCE_PARAMS.presencePenalty,
     },
   );
