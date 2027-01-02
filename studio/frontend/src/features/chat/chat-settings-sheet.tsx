@@ -1691,14 +1691,14 @@ export function ChatSettingsPanel({
             ) : null}
             {showFrequencyPenalty ? (
               <ParamSlider
-                label="Frequency Penalty"
+                label={t("runSettings.sampling.frequencyPenalty")}
                 value={params.frequencyPenalty}
                 min={0}
                 max={2}
                 step={0.05}
                 onChange={set("frequencyPenalty")}
                 format={(v) => (v === 0 ? t("runSettings.off") : undefined)}
-                info="Penalizes each token occurrence. Higher values reduce frequent words; 0 = off."
+                info={t("runSettings.sampling.frequencyPenaltyInfo")}
               />
             ) : null}
             {externalProviderType !== "github_copilot" &&
