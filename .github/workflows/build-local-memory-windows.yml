@@ -82,6 +82,10 @@ jobs:
         working-directory: studio/frontend
         run: npm run typecheck
 
+      - name: Locale parity
+        working-directory: studio/frontend
+        run: npm run i18n:check:strict
+
       - name: Test advanced sampling settings and request payloads
         working-directory: studio/frontend
         run: node --experimental-strip-types --test tests/sampling-memory.test.ts tests/sampling-hundredths-step.test.ts tests/external-sampling-payload.test.ts
