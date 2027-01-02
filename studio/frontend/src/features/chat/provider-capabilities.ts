@@ -830,8 +830,8 @@ const PROVIDER_CAPABILITIES: Record<string, ProviderCapabilities> = {
   // Extension fields are sent only when active; Responses stays conservative above.
   custom: ALL_SUPPORTED,
   vllm: ALL_SUPPORTED,
-  // Ollama /v1 silently drops top_k / min_p / repeat_penalty.
-  ollama: OPENAI_COMPAT_BASE,
+  // Ollama /v1 silently drops top_k / min_p / repeat_penalty / frequency_penalty.
+  ollama: { ...OPENAI_COMPAT_BASE, frequencyPenalty: false },
   llama_cpp: ALL_SUPPORTED,
 };
 
