@@ -191,11 +191,13 @@ class ChatThreadSettings(BaseModel):
     minP: Optional[float] = Field(default = None, ge = 0, le = 1)
     minPMode: Optional[Literal["server-default", "custom"]] = None
     repetitionPenalty: Optional[float] = Field(default = None, ge = 1, le = 2)
+    frequencyPenalty: Optional[float] = Field(default = None, ge = 0, le = 2)
     presencePenalty: Optional[float] = Field(default = None, ge = 0, le = 2)
     temperatureEdited: Optional[bool] = None
     topPEdited: Optional[bool] = None
     topKEdited: Optional[bool] = None
     minPEdited: Optional[bool] = None
+    frequencyPenaltyEdited: Optional[bool] = None
     presencePenaltyEdited: Optional[bool] = None
     autoCompactPercent: Optional[int] = Field(default = None, ge = 10, le = 100)
     seed: SamplingSeed = None

@@ -41,6 +41,8 @@ SETTINGS = {
     "ragAutoInjectMinScore": 0.42,
     "reasoningEffort": "high",
     "temperature": 0.7,
+    "frequencyPenalty": 0.35,
+    "frequencyPenaltyEdited": True,
     "temperatureEdited": True,
     "topPEdited": False,
 }
@@ -76,6 +78,8 @@ def test_thread_settings_round_trip():
         ("permissionMode", "full"),
         ("fullAccess", "full"),
         ("ragTopK", 51),
+        ("frequencyPenalty", -0.01),
+        ("frequencyPenalty", 2.01),
         ("ragAutoInjectMinScore", 1.5),
         ("ragMode", "vector"),
         ("gpuMemoryMode", "manual"),
