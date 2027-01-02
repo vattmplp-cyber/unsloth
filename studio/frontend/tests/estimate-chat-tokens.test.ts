@@ -7,6 +7,7 @@ import { enText } from "./helpers/en-text.ts";
 
 import { deriveContextUsageBar } from "../src/features/chat/lib/context-usage-bar-state.ts";
 import type { MessageRecord } from "../src/features/chat/types.ts";
+import { branchContextUsage } from "../src/features/chat/utils/saved-context-usage.ts";
 import {
   estimateContextUsage,
   estimateMessagesTokenCount,
@@ -361,4 +362,74 @@ test("inline image/audio/video data URLs and binary message parts are not counte
     estimateMessagesTokenCount([message]),
     Math.round(("Look at this.  End.".length + "And listen: ".length) / 4),
   );
+});
+
+
+test("a custom-provider exact baseline adds only new text after view_image calls", () => {
+  const modelId = "external::custom::vision-model";
+  const baseline = record("previous-turn", "assistant", "", 1, undefined, {
+    contextUsage: {
+      promptTokens: 55_200,
+      completionTokens: 0,
+      totalTokens: 55_200,
+      contextTokens: 55_200,
+      cachedTokens: 0,
+      modelId,
+      messageCount: 1,
+      revision: 0,
+      exact: true,
+    },
+  });
+  const question = "Please inspect these two screenshots.";
+  const user = record("new-user", "user", question, 2);
+  const encodedImage = "A".repeat(750_000);
+  const imageResult =
+    `Opened image.\n__MCP_IMAGES__:${JSON.stringify([{ data: encodedImage, mimeType: "image/png" }])}`;
+  const local = { source: "local", round_id: 1 };
+  const args1 = '{"path":"first.png"}';
+  const args2 = '{"path":"second.png"}';
+  const assistant: MessageRecord = {
+    id: "new-tools",
+    threadId: "t",
+    role: "assistant",
+    content: [
+      {
+        type: "tool-call",
+        toolCallId: "view-1",
+        toolName: "view_image",
+        argsText: args1,
+        result: imageResult,
+        provenance: local,
+      },
+      {
+        type: "tool-call",
+        toolCallId: "view-2",
+        toolName: "view_image",
+        argsText: args2,
+        result: imageResult,
+        provenance: { ...local, round_id: 2 },
+      },
+      { type: "text", text: "I inspected both images." },
+    ] as unknown as MessageRecord["content"],
+    createdAt: 3,
+  };
+
+  const expected = 55_200 + Math.round(
+    (
+      question.length +
+      args1.length + "Opened image.".length +
+      args2.length + "Opened image.".length +
+      "I inspected both images.".length
+    ) / 4,
+  );
+  const usage = branchContextUsage(
+    [baseline, user, assistant],
+    modelId,
+    null,
+    null,
+  );
+
+  assert.equal(usage?.totalTokens, expected);
+  assert.equal(usage?.estimated, true);
+  assert.ok((usage?.totalTokens ?? Infinity) < 202_752);
 });
