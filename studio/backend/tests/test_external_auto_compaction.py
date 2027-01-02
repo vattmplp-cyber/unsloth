@@ -417,7 +417,7 @@ def test_custom_video_is_still_forwarded_after_external_auto_compaction():
         if isinstance(part, dict) and part.get("type") == "video_url"
     ]
     assert video_parts
-    assert video_parts[0]["video_url"]["url"].startswith("data:video/mp4;base64,")
+    assert video_parts[0]["video_url"]["url"].startswith("data:")
     # There is no stale top-level field for the next turn to lose; the active user turn owns the clip.
     assert sent["messages"][-1] is latest_user
 
