@@ -2500,18 +2500,20 @@ def _conversation_video_clips(messages) -> list[str]:
     return clips
 
 
-def _openai_llama_admission_audio_tokens(b64: str) -> int:
+def _openai_llama_admission_audio_tokens(
+    b64: str, *, allow_byte_fallback: bool = True
+) -> int:
     fallback = max(1, len(b64) // 4)
     if b64.startswith("data:"):
         b64 = b64.split(",", 1)[1] if "," in b64 else ""
     try:
         raw = base64.b64decode(b64)
     except Exception:
-        return fallback
+        return fallback if allow_byte_fallback else 0
     container = _sniff_audio_container(raw)
     seconds = _passthrough_audio_seconds(raw, container, _MAX_AUDIO_SECONDS) if container else None
     if seconds is None:
-        return fallback
+        return fallback if allow_byte_fallback else 0
     return (
         math.ceil(
             _OPENAI_LLAMA_ADMISSION_AUDIO_TOKENS_PER_SECOND
@@ -2529,8 +2531,15 @@ def _openai_llama_admission_media_tokens(
     message_video_clips: Optional[list[str]] = None,
     legacy_image_in_messages: bool = False,
     fitted_messages: Optional[list[dict]] = None,
+    include_video_payload: bool = True,
+    allow_audio_byte_fallback: bool = True,
 ) -> int:
-    """Charge the legacy top-level image only when the messages do not already carry it: no double count."""
+    """Charge media for local admission; external compaction disables opaque byte-based prices.
+
+    A base64 video is not a prompt-token count. Local llama.cpp admission may reserve KV
+    from its encoded size, but an OpenAI-compatible provider's prompt budget must not.
+    """
+
     extra = 0
     extra += max(0, message_image_parts) * image_tokens
     if not legacy_image_in_messages and _legacy_image_is_distinct(payload):
@@ -2546,20 +2555,23 @@ def _openai_llama_admission_media_tokens(
     else:
         for audio in _request_audio_clips(payload):
             if isinstance(audio, str) and audio:
-                extra += _openai_llama_admission_audio_tokens(audio)
-    # _inject_video_part already spliced the legacy clip in, so do not charge it twice.
-    if message_video_clips is None:
-        value = getattr(payload, "video_base64", None)
-        if isinstance(value, str) and value:
-            extra += max(1, len(value) // 4)
-    # Use the current conversation so evicted clips stop being charged.
-    clips = (
-        message_video_clips
-        if message_video_clips is not None
-        else _message_video_urls(getattr(payload, "messages", None))
-    )
-    for clip in clips:
-        extra += max(1, len(clip) // 4)
+                extra += _openai_llama_admission_audio_tokens(
+                    audio, allow_byte_fallback = allow_audio_byte_fallback
+                )
+    if include_video_payload:
+        # _inject_video_part already spliced the legacy clip in, so do not charge it twice.
+        if message_video_clips is None:
+            value = getattr(payload, "video_base64", None)
+            if isinstance(value, str) and value:
+                extra += max(1, len(value) // 4)
+        # Use the current conversation so evicted clips stop being charged.
+        clips = (
+            message_video_clips
+            if message_video_clips is not None
+            else _message_video_urls(getattr(payload, "messages", None))
+        )
+        for clip in clips:
+            extra += max(1, len(clip) // 4)
     return extra
 
 
@@ -33806,6 +33818,10 @@ def _external_token_counter(
             payload,
             message_image_parts = image_parts,
             message_video_clips = _conversation_video_clips(fitted),
+            # The remote provider owns video sampling and image-token accounting. Never
+            # turn a data:video base64 payload into fictitious prompt tokens here.
+            include_video_payload = False,
+            allow_audio_byte_fallback = False,
         )
         text_tokens = estimate_messages_tokens_conservative(
             messages_without_unpriced_media(estimate_messages)
@@ -34394,6 +34410,7 @@ def _plan_external_compaction(
     # Sent recall blocks go out again, so they count toward the next summary.
     over = False
     auto_guarded = False
+    auto_guard_reason = None
     model_key = payload.external_model or payload.model
     if plan.budget is not None:
         sent_tokens, skips_lookup, kept_cost = _sent_recall(plan.current, thread_id, count)
@@ -34404,16 +34421,28 @@ def _plan_external_compaction(
             plan.budget,
             "search_conversation" not in _catalog_names(tools) and not skips_lookup,
         )
-        if (
-            over
-            and plan.auto
-            and force is None
-            and cloud_compaction.suppress_repeated_auto_compaction(
+        if over and plan.auto and force is None:
+            # The newest user turn is protected from summarisation. If it (plus the
+            # system/developer instructions) already exceeds the prompt budget, removing
+            # 911 tokens from older history cannot make this request fit and merely
+            # causes another compaction pass on the same attachment.
+            turn = _active_turn_start(plan.body, branch)
+            irreducible = [
+                message
+                for message in messages
+                if message.get("role") in ("system", "developer")
+            ]
+            irreducible.extend(plan.body[turn:] if turn is not None else plan.body)
+            if count(irreducible) > plan.budget:
+                over = False
+                auto_guarded = True
+                auto_guard_reason = "latest_turn_exceeds_budget"
+            elif cloud_compaction.suppress_repeated_auto_compaction(
                 thread_id, model_key, plan.prompt_tokens
-            )
-        ):
-            over = False
-            auto_guarded = True
+            ):
+                over = False
+                auto_guarded = True
+                auto_guard_reason = "ineffective_recompaction_guard"
     tail_tokens = 0
     cut_off = force != "manual" and cloud_compaction.summary_was_cut_off(
         thread_id, model_key
@@ -34459,8 +34488,10 @@ def _plan_external_compaction(
         covered_digest=record.get("covered_digest") if record else None,
         trigger_reason=(
             f"forced_{force}" if force else
-            "ineffective_recompaction_guard" if auto_guarded else
-            "auto_threshold" if over else "below_budget"
+            auto_guard_reason or (
+                "ineffective_recompaction_guard" if auto_guarded else
+                "auto_threshold" if over else "below_budget"
+            )
         ),
     )
     return plan
