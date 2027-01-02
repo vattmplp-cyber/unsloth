@@ -1983,6 +1983,7 @@ export const uk = {
       resources: "Система",
       chat: "Чат",
       personalization: "Персоналізація",
+      memory: "Пам’ять",
       characters: "Персонажі",
       assistants: "Ваші асистенти",
       voice: "Голос",
