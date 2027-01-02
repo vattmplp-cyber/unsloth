@@ -6686,9 +6686,15 @@ def _build_tool_action_nudge(
         if isinstance(tool, dict) and (tool.get("function") or {}).get("name") == "update_memory"
     ):
         memory_tip = (
-            "Use update_memory with scope and lookup to search saved facts in natural language "
-            "before creating a duplicate or changing an existing fact. Use scope, key and value "
-            "for an immediate save, correction or forget."
+            "Memory is active. When the user states or confirms a durable personal preference, "
+            "personal detail or project fact, save it immediately with update_memory in this same "
+            "reply; do not wait for compaction or an explicit remember request. Personal preferences "
+            "belong to personal scope; this project's configuration, stack and decisions belong to "
+            "project scope; project_only means project scope only. Before creating a key or changing "
+            "an existing fact, search with update_memory using only scope and lookup in the user's "
+            "language. Use scope, key and value for save/correction, or null value to forget. Reuse "
+            "the existing key. Never save guesses, temporary requests, hypotheticals, assistant "
+            "suggestions, quoted facts about others, or translation/summarization input."
         )
     if not (has_web or has_code or has_artifact or has_research or has_skills):
         return " ".join(tip for tip in (memory_tip, ask_tip) if tip)
