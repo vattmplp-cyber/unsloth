@@ -27,6 +27,7 @@ export type PresetOwnedParams = Pick<
   | "minP"
   | "minPMode"
   | "repetitionPenalty"
+  | "frequencyPenalty"
   | "presencePenalty"
   | "maxTokens"
   | "systemPrompt"
@@ -54,6 +55,7 @@ export const RECOMMENDED_SAMPLING_KEYS = [
   "topP",
   "topK",
   "minP",
+  "frequencyPenalty",
   "presencePenalty",
   "maxTokens",
 ] as const satisfies readonly (keyof InferenceParams)[];
@@ -163,6 +165,7 @@ export function getPresetOwnedParams(
     minP: params.minP,
     minPMode: effectiveMinPMode(params),
     repetitionPenalty: params.repetitionPenalty,
+    frequencyPenalty: params.frequencyPenalty,
     presencePenalty: params.presencePenalty,
     maxTokens: params.maxTokens,
     systemPrompt: params.systemPrompt ?? "",
@@ -185,6 +188,7 @@ export function isSamePresetConfig(
     left.minP === right.minP &&
     left.minPMode === right.minPMode &&
     left.repetitionPenalty === right.repetitionPenalty &&
+    left.frequencyPenalty === right.frequencyPenalty &&
     left.presencePenalty === right.presencePenalty &&
     left.maxTokens === right.maxTokens &&
     left.systemPrompt === right.systemPrompt &&
@@ -385,6 +389,7 @@ export function mergeBackendRecommendedInference({
     topP: toFiniteNumber(inference?.top_p) ?? defaultInferenceParams.topP,
     topK: toFiniteNumber(inference?.top_k) ?? defaultInferenceParams.topK,
     minP: toFiniteNumber(inference?.min_p) ?? defaultInferenceParams.minP,
+    frequencyPenalty: defaultInferenceParams.frequencyPenalty,
     presencePenalty:
       toFiniteNumber(inference?.presence_penalty) ??
       defaultInferenceParams.presencePenalty,
