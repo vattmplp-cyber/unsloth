@@ -22,6 +22,7 @@ export interface InferenceParams {
   minP: number;
   minPMode?: MinPMode;
   repetitionPenalty: number;
+  frequencyPenalty: number;
   presencePenalty: number;
   maxSeqLength: number;
   maxTokens: number;
@@ -80,8 +81,8 @@ export type PersistedInferenceParams = Partial<
 export const DEFAULT_INFERENCE_PARAMS: InferenceParams = {
   temperature: 0.6,
   topP: 0.95,
-  topK: 20,
-  minP: 0.01,
+  topK: 40,
+  minP: 0.0,
   minPMode: "server-default",
   repetitionPenalty: 1.0,
   presencePenalty: 0.0,
